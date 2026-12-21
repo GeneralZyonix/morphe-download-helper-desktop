@@ -3,11 +3,20 @@ package be.alterra.morphehelper.desktop;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** APKPure direct endpoint and mobile version API source. */
+/** APKPure direct API source with a visible-browser page fallback. */
 final class ApkPureResolver {
 
     private static final String API =
@@ -16,14 +25,32 @@ final class ApkPureResolver {
     private final DownloadOrchestrator orchestrator;
     private final HelperRequest request;
     private final Http http;
+    private final HelperOutput output;
+    private final BrowserSession browser;
 
-    ApkPureResolver(DownloadOrchestrator orchestrator, HelperRequest request, Http http) {
+    ApkPureResolver(DownloadOrchestrator orchestrator, HelperRequest request,
+                    Http http, HelperOutput output, BrowserSession browser) {
         this.orchestrator = orchestrator;
         this.request = request;
         this.http = http;
+        this.output = output;
+        this.browser = browser;
     }
 
     DownloadOrchestrator.Staged resolve() throws IOException {
+        IOException headlessError;
+        try {
+            return resolveHeadless();
+        } catch (IOException error) {
+            headlessError = error;
+        }
+        if (browser != null) {
+            return resolveWithBrowser();
+        }
+        throw headlessError;
+    }
+
+    private DownloadOrchestrator.Staged resolveHeadless() throws IOException {
         if (request.prefersSplitArchive()) {
             return resolveKind(true);
         }
@@ -42,6 +69,223 @@ final class ApkPureResolver {
             }
         }
         throw plainError;
+    }
+
+    /** Resolves the app page and version download page in the browser. */
+    DownloadOrchestrator.Staged resolveWithBrowser() throws IOException {
+        if (browser == null) {
+            throw new IOException("APKPure requires browser verification");
+        }
+        output.progress(null, null, "Searching APKPure in the browser");
+        String searchUrl = "https://apkpure.com/search?q="
+                + URLEncoder.encode(request.packageName, StandardCharsets.UTF_8.name());
+        String searchHtml = browser.fetchHtml(searchUrl);
+        String appUrl = findAppUrl(searchHtml, request.packageName);
+        if (appUrl == null) {
+            throw new IOException("No matching app on APKPure");
+        }
+        output.progress(null, null, "Reading APKPure versions");
+        String versionsHtml = browser.fetchHtml(appUrl + "/versions");
+        String downloadPage = chooseDownloadPage(versionsHtml, appUrl,
+                request.versionName);
+        if (downloadPage == null) {
+            throw new IOException("Requested version not found on APKPure");
+        }
+        output.progress(null, null, "Opening APKPure download page");
+        String pageHtml = browser.fetchHtml(downloadPage);
+        List<String> links = findDirectDownloadLinks(pageHtml);
+        IOException last = null;
+        int tried = 0;
+        for (String link : rankDirectLinks(links)) {
+            if (++tried > 5) {
+                break;
+            }
+            try {
+                HelperFiles.log("Trying APKPure browser link for "
+                        + request.versionOrAny());
+                return orchestrator.stageFromUrl(link, downloadPage, "APKPure");
+            } catch (IOException error) {
+                last = error;
+                HelperFiles.log("APKPure direct browser link failed", error);
+            }
+        }
+        // Last resort: click the page's own download anchor and capture the
+        // browser download.
+        try {
+            output.progress(null, null, "Starting APKPure download in the browser");
+            File dir = orchestrator.newBrowserDownloadDir("apkpure");
+            File file = browser.triggerPageDownload(dir, triggerScript(),
+                    (done, total) -> output.progress(done,
+                            total > 0 ? total : null, "Downloading from apkpure.com"));
+            return orchestrator.stageLocalFile(file, "apkpure.com");
+        } catch (IOException error) {
+            if (last != null) {
+                throw new IOException("APKPure browser download failed: "
+                        + message(last) + "; click fallback: " + message(error));
+            }
+            throw error;
+        }
+    }
+
+    static String findAppUrl(String html, String packageName) {
+        if (html == null || html.isEmpty()) {
+            return null;
+        }
+        Matcher matcher = Pattern.compile(
+                "href=\"(https?://apkpure\\.com/[^\"]+)\"",
+                Pattern.CASE_INSENSITIVE).matcher(html);
+        String firstOther = null;
+        while (matcher.find()) {
+            String link = Http.decodeHtml(matcher.group(1));
+            String lower = link.toLowerCase(Locale.US);
+            if (lower.contains("/search") || lower.contains("/download")
+                    || lower.contains("/howto/") || lower.contains("/news/")
+                    || lower.contains("/reviews/") || lower.contains("/apk-downloader")) {
+                continue;
+            }
+            String withoutQuery = link.contains("?") ? link.substring(0, link.indexOf('?')) : link;
+            String withoutSlash = withoutQuery.endsWith("/")
+                    ? withoutQuery.substring(0, withoutQuery.length() - 1) : withoutQuery;
+            if (withoutSlash.toLowerCase(Locale.US).endsWith(
+                    "/" + packageName.toLowerCase(Locale.US))) {
+                return withoutSlash;
+            }
+            if (firstOther == null) {
+                firstOther = withoutSlash;
+            }
+        }
+        return firstOther;
+    }
+
+    static String chooseDownloadPage(String html, String appUrl, String versionName) {
+        if (html == null || html.isEmpty()) {
+            return null;
+        }
+        Set<String> links = new LinkedHashSet<>();
+        Matcher matcher = Pattern.compile(
+                "href=\"(https?://apkpure\\.com/[^\"]*?/download(?:/[^\"]*)?)\"",
+                Pattern.CASE_INSENSITIVE).matcher(html);
+        while (matcher.find()) {
+            String link = Http.decodeHtml(matcher.group(1));
+            int query = link.indexOf('?');
+            if (query >= 0) {
+                link = link.substring(0, query);
+            }
+            if (link.endsWith("/")) {
+                link = link.substring(0, link.length() - 1);
+            }
+            links.add(link);
+        }
+        if (links.isEmpty()) {
+            return null;
+        }
+        String base = null;
+        if (versionName != null && !versionName.trim().isEmpty()) {
+            for (String link : links) {
+                int idx = link.indexOf("/download/");
+                if (idx < 0) {
+                    continue;
+                }
+                String candidate = link.substring(idx + "/download/".length());
+                if (Http.decodeHtml(candidate).equalsIgnoreCase(versionName)) {
+                    return link;
+                }
+                if (ApkValidator.sameVersion(candidate, versionName)) {
+                    return link;
+                }
+            }
+            // Some pages expose only the base /download URL (latest build).
+            // Use it only when the requested version matches the page title.
+            for (String link : links) {
+                if (link.endsWith("/download")) {
+                    base = link;
+                }
+            }
+            if (base != null && html.toLowerCase(Locale.US).contains(
+                    versionName.toLowerCase(Locale.US))) {
+                return base;
+            }
+            return null;
+        }
+        for (String link : links) {
+            if (link.endsWith("/download")) {
+                return link;
+            }
+        }
+        for (String link : links) {
+            return link;
+        }
+        return null;
+    }
+
+    static List<String> findDirectDownloadLinks(String html) {
+        List<String> links = new ArrayList<>();
+        if (html == null || html.isEmpty()) {
+            return links;
+        }
+        Matcher matcher = Pattern.compile(
+                "href=\"(https?://(?:d|download)\\.apkpure\\.(?:com|net)/[^\"]+)\"",
+                Pattern.CASE_INSENSITIVE).matcher(html);
+        while (matcher.find()) {
+            String link = Http.decodeHtml(matcher.group(1)).replace(" ", "%20");
+            if (!links.contains(link)) {
+                links.add(link);
+            }
+        }
+        return links;
+    }
+
+    private List<String> rankDirectLinks(List<String> links) {
+        List<String> ordered = new ArrayList<>();
+        boolean splitWanted = request.prefersSplitArchive();
+        boolean allowSplit = request.allowSplitArchive;
+        int abi = 0;
+        String preferredAbi = request.preferredAbi();
+        long preferredCode = request.preferredCode();
+        List<String[]> scored = new ArrayList<>();
+        for (String link : links) {
+            String upper = link.toUpperCase(Locale.US);
+            boolean split = upper.contains("/XAPK/") || upper.contains("/APKS/")
+                    || upper.contains("/APKM/");
+            if (split && !allowSplit) {
+                continue;
+            }
+            int score = 0;
+            if (splitWanted) {
+                score += split ? 100 : -100;
+            } else {
+                score += split ? -10 : 20;
+            }
+            if (link.contains("nc=" + preferredAbi)) {
+                score += 30;
+            }
+            if (preferredCode > 0 && link.contains("versionCode=" + preferredCode)) {
+                score += 40;
+            }
+            scored.add(new String[]{String.valueOf(score), link});
+        }
+        scored.sort((a, b) -> Integer.compare(
+                Integer.parseInt(b[0]), Integer.parseInt(a[0])));
+        for (String[] item : scored) {
+            ordered.add(item[1]);
+        }
+        return ordered;
+    }
+
+    private String triggerScript() {
+        String marker = request.prefersSplitArchive() ? "/XAPK/" : "/APK/";
+        return "(function(){"
+                + "var n=0;var t=setInterval(function(){n++;"
+                + "if(n>120){clearInterval(t);return;}"
+                + "var links=document.querySelectorAll('a[href]');"
+                + "for(var i=0;i<links.length;i++){var href=links[i].href||'';"
+                + "if(href.indexOf('d.apkpure.com')<0&&href.indexOf('download.apkpure.com')<0)continue;"
+                + "if('" + marker + "'.length>1&&href.indexOf('/XAPK/')>=0"
+                + "&&'" + marker + "'!=='/XAPK/')continue;"
+                + "if('" + marker + "'==='/XAPK/'&&href.indexOf('/XAPK/')<0)continue;"
+                + "clearInterval(t);var a=document.createElement('a');"
+                + "a.href=href;a.download='';document.body.appendChild(a);a.click();"
+                + "return;}},500);})();";
     }
 
     private DownloadOrchestrator.Staged resolveKind(boolean split) throws IOException {

@@ -28,6 +28,34 @@ public class NewSourcesTest {
     }
 
     @Test
+    public void apkPureParsesSearchAppAndVersionLinks() {
+        String search = "<a href=\"https://apkpure.com/youtube-app/com.google.android.youtube\">"
+                + "<a href=\"https://apkpure.com/search?q=other\">";
+        assertEquals("https://apkpure.com/youtube-app/com.google.android.youtube",
+                ApkPureResolver.findAppUrl(search, "com.google.android.youtube"));
+        String versions = "<a href=\"https://apkpure.com/youtube-app/com.google.android.youtube/download/21.47.483\">"
+                + "<a href=\"https://apkpure.com/youtube-app/com.google.android.youtube/download\">";
+        assertEquals("https://apkpure.com/youtube-app/com.google.android.youtube/download/21.47.483",
+                ApkPureResolver.chooseDownloadPage(versions,
+                        "https://apkpure.com/youtube-app/com.google.android.youtube",
+                        "21.47.483"));
+        assertEquals("https://apkpure.com/youtube-app/com.google.android.youtube/download",
+                ApkPureResolver.chooseDownloadPage(versions,
+                        "https://apkpure.com/youtube-app/com.google.android.youtube",
+                        null));
+    }
+
+    @Test
+    public void apkPureParsesDirectDownloadLinks() {
+        String html = "<a href=\"https://d.apkpure.com/b/XAPK/com.example?versionCode=42&amp;nc=arm64-v8a&amp;sv=34\">"
+                + "<a href=\"https://d.apkpure.com/b/APK/com.example?version=latest\">";
+        java.util.List<String> links = ApkPureResolver.findDirectDownloadLinks(html);
+        assertEquals(2, links.size());
+        assertTrue(links.get(0).contains("XAPK"));
+        assertTrue(links.get(0).contains("nc=arm64-v8a"));
+    }
+
+    @Test
     public void githubSelectsArm64AssetForAbiOrder() {
         JSONObject release = new JSONObject();
         release.put("tag_name", "v2.0.3");

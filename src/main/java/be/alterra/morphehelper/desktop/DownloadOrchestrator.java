@@ -93,14 +93,14 @@ final class DownloadOrchestrator {
                                 this, request, http, output).resolveSearch());
             case HelperSettings.SOURCE_APKPURE:
                 return trySource("APKPure",
-                        () -> new ApkPureResolver(this, request, http).resolve());
+                        () -> new ApkPureResolver(this, request, http, output, null).resolve());
             case HelperSettings.SOURCE_APKCUBE:
                 return trySource("APKCube",
                         () -> new ApkCubeResolver(
                                 this, request, http, output, null).resolve());
             case HelperSettings.SOURCE_UPTODOWN:
                 return trySource("Uptodown",
-                        () -> new UptodownResolver(this, request).resolve());
+                        () -> new UptodownResolver(this, request, output, null).resolve());
             case HelperSettings.SOURCE_FDROID:
                 return trySource("F-Droid",
                         () -> new FdroidResolver(this, request, http).resolve());
@@ -168,6 +168,15 @@ final class DownloadOrchestrator {
                 HelperFiles.log("APKMirror browser search failed", error);
             }
         }
+        if (settings.isSourceEnabled(HelperSettings.SOURCE_APKPURE)) {
+            try {
+                return new ApkPureResolver(this, request, http, output, browser)
+                        .resolveWithBrowser();
+            } catch (IOException error) {
+                last = error;
+                HelperFiles.log("APKPure browser flow failed", error);
+            }
+        }
         if (settings.isSourceEnabled(HelperSettings.SOURCE_APKCUBE)) {
             try {
                 return new ApkCubeResolver(
@@ -175,6 +184,15 @@ final class DownloadOrchestrator {
             } catch (IOException error) {
                 last = error;
                 HelperFiles.log("APKCube browser flow failed", error);
+            }
+        }
+        if (settings.isSourceEnabled(HelperSettings.SOURCE_UPTODOWN)) {
+            try {
+                return new UptodownResolver(
+                        this, request, output, browser).resolveWithBrowser();
+            } catch (IOException error) {
+                last = error;
+                HelperFiles.log("Uptodown browser flow failed", error);
             }
         }
         throw new IOException("Browser verification could not find the APK"
@@ -269,13 +287,13 @@ final class DownloadOrchestrator {
             return new ApkMirrorResolver(this, request, http, output).resolveUrl(url);
         }
         if (Http.isHost(host, "apkpure.com")) {
-            return new ApkPureResolver(this, request, http).resolve();
+            return new ApkPureResolver(this, request, http, output, browser).resolve();
         }
         if (Http.isHost(host, "apkcube.com")) {
             return new ApkCubeResolver(this, request, http, output, browser).resolve();
         }
         if (Http.isHost(host, "uptodown.com")) {
-            return new UptodownResolver(this, request).resolve();
+            return new UptodownResolver(this, request, output, browser).resolve();
         }
         if (Http.isHost(host, "f-droid.org")) {
             return new FdroidResolver(this, request, http).resolve();

@@ -430,7 +430,7 @@ final class BrowserSession {
         cdp.eventHandler = event -> handleDownloadEvent(state, event);
         try {
             evaluateString(script);
-            return waitForBrowserDownload(state, downloadDir, "page download");
+            return waitForBrowserDownload(state, downloadDir, "page download", 180_000L);
         } finally {
             cdp.eventHandler = null;
         }
@@ -454,6 +454,11 @@ final class BrowserSession {
 
     private File waitForBrowserDownload(DownloadState state, File downloadDir,
                                         String url) throws IOException {
+        return waitForBrowserDownload(state, downloadDir, url, 120_000L);
+    }
+
+    private File waitForBrowserDownload(DownloadState state, File downloadDir,
+                                        String url, long stallTimeoutMs) throws IOException {
         long deadline = System.currentTimeMillis() + 10 * 60_000L;
         long lastProgressAt = System.currentTimeMillis();
         long lastBytes = -1;
@@ -480,7 +485,7 @@ final class BrowserSession {
                 if (state.listener != null && !state.started) {
                     state.listener.onProgress(nowBytes, -1L);
                 }
-            } else if (System.currentTimeMillis() - lastProgressAt > 120_000L) {
+            } else if (System.currentTimeMillis() - lastProgressAt > stallTimeoutMs) {
                 throw new IOException("Browser download made no progress");
             }
             sleep(300);
