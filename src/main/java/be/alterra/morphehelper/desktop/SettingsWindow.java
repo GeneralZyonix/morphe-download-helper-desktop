@@ -7,11 +7,14 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
@@ -36,6 +39,8 @@ import java.awt.Image;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionListener;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
@@ -60,6 +65,8 @@ final class SettingsWindow {
     private final JPanel root;
     private final JPanel sourceList;
     private final JLabel cacheStats;
+    private final JLabel cacheAgeValue;
+    private final JLabel cacheSizeValue;
     private final JLabel statusLabel;
     private final JLabel connectionsValue;
     private final List<JComponent> gatedControls = new ArrayList<>();
@@ -83,6 +90,8 @@ final class SettingsWindow {
         this.registered = Registration.registrationFile().isFile();
         this.appIcon = loadImage();
         this.cacheStats = new JLabel();
+        this.cacheAgeValue = new JLabel();
+        this.cacheSizeValue = new JLabel();
         this.statusLabel = new JLabel();
         this.connectionsValue = new JLabel();
         this.root = new JPanel(new BorderLayout());
@@ -437,16 +446,247 @@ final class SettingsWindow {
                 BorderFactory.createEmptyBorder(4, 0, 4, 0)));
         ThemedMenuItem appearance = new ThemedMenuItem("Appearance\u2026", palette);
         appearance.addActionListener(e -> showAppearanceDialog());
+        ThemedMenuItem status = new ThemedMenuItem("Source status\u2026", palette);
+        status.addActionListener(e -> showSourceStatusDialog());
+        ThemedMenuItem log = new ThemedMenuItem("View log\u2026", palette);
+        log.addActionListener(e -> showLogDialog());
+        ThemedMenuItem backup = new ThemedMenuItem("Back up settings\u2026", palette);
+        backup.addActionListener(e -> backupSettings());
+        ThemedMenuItem restore = new ThemedMenuItem("Import settings\u2026", palette);
+        restore.addActionListener(e -> importSettings());
+        ThemedMenuItem reset = new ThemedMenuItem("Reset settings\u2026", palette);
+        reset.addActionListener(e -> confirmResetSettings());
         ThemedMenuItem shortcut = new ThemedMenuItem("Create desktop shortcut\u2026", palette);
         shortcut.addActionListener(e -> showShortcutConfirmation());
         ThemedMenuItem folder = new ThemedMenuItem("Open data folder", palette);
         folder.addActionListener(e -> openDataFolder());
         menu.add(appearance);
+        menu.add(status);
+        menu.add(log);
+        menu.add(new ThemedSeparator(palette));
+        menu.add(backup);
+        menu.add(restore);
+        menu.add(reset);
+        menu.add(new ThemedSeparator(palette));
         menu.add(shortcut);
         menu.add(folder);
         Dimension preferred = menu.getPreferredSize();
         menu.show(invoker, invoker.getWidth() - preferred.width,
                 -preferred.height - 4);
+    }
+
+    private void showSourceStatusDialog() {
+        JDialog dialog = new JDialog(frame, "Source status", true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setResizable(false);
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(palette.bgTop);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
+                palette.border, 16, true);
+        card.setLayout(new BorderLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        JLabel title = new JLabel("Source status");
+        title.setForeground(palette.text);
+        title.setFont(font(Font.BOLD, 16));
+        title.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        card.add(title, BorderLayout.NORTH);
+        JTextArea area = themedTextArea();
+        area.setEditable(false);
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(620, 360));
+        scroll.setBorder(BorderFactory.createLineBorder(palette.border));
+        scroll.getViewport().setBackground(palette.cardTop);
+        card.add(scroll, BorderLayout.CENTER);
+        Runnable refresh = () -> {
+            java.util.Map<String, SourceHealth.Entry> snapshot = SourceHealth.snapshot();
+            StringBuilder text = new StringBuilder();
+            for (String key : settings.sourceOrder) {
+                text.append(HelperSettings.displayName(key));
+                if (!settings.isSourceEnabled(key)) {
+                    text.append("  [disabled]");
+                }
+                text.append("\n  ")
+                        .append(SourceHealth.summary(snapshot.get(key)))
+                        .append("\n\n");
+            }
+            area.setText(text.length() == 0 ? "No sources configured." : text.toString());
+            area.setCaretPosition(0);
+        };
+        refresh.run();
+        JPanel buttons = new JPanel(new BorderLayout());
+        buttons.setOpaque(false);
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        RoundButton reset = new RoundButton("Reset stats", palette.row, palette.text, 10, palette);
+        reset.setPreferredSize(new Dimension(110, 30));
+        reset.addActionListener(e -> {
+            SourceHealth.reset();
+            refresh.run();
+        });
+        buttons.add(reset, BorderLayout.WEST);
+        RoundButton close = new RoundButton("Close", palette.primaryStart,
+                ThemePalette.contrastText(palette.primaryStart), 10, palette);
+        close.setPreferredSize(new Dimension(84, 30));
+        close.addActionListener(e -> dialog.dispose());
+        buttons.add(close, BorderLayout.EAST);
+        card.add(buttons, BorderLayout.SOUTH);
+        root.add(card, BorderLayout.CENTER);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
+    }
+
+    private void showLogDialog() {
+        JDialog dialog = new JDialog(frame, "Helper log", true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setResizable(false);
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(palette.bgTop);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
+                palette.border, 16, true);
+        card.setLayout(new BorderLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        JLabel title = new JLabel("Helper log");
+        title.setForeground(palette.text);
+        title.setFont(font(Font.BOLD, 16));
+        title.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        card.add(title, BorderLayout.NORTH);
+        JTextArea area = themedTextArea();
+        area.setEditable(false);
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(720, 420));
+        scroll.setBorder(BorderFactory.createLineBorder(palette.border));
+        scroll.getViewport().setBackground(palette.cardTop);
+        card.add(scroll, BorderLayout.CENTER);
+        Runnable refresh = () -> {
+            String text = HelperFiles.readLog();
+            area.setText(text.isEmpty() ? "No log entries yet." : text);
+            area.setCaretPosition(area.getDocument().getLength());
+            HelperFiles.log("Viewed helper log dialog");
+        };
+        javax.swing.Timer timer = new javax.swing.Timer(1500, e -> {
+            String text = HelperFiles.readLog();
+            area.setText(text.isEmpty() ? "No log entries yet." : text);
+            area.setCaretPosition(area.getDocument().getLength());
+        });
+        timer.start();
+        refresh.run();
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.setOpaque(false);
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        RoundButton copy = new RoundButton("Copy", palette.row, palette.text, 10, palette);
+        copy.setPreferredSize(new Dimension(80, 30));
+        copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new StringSelection(area.getText()), null));
+        RoundButton clear = new RoundButton("Clear", palette.row, palette.text, 10, palette);
+        clear.setPreferredSize(new Dimension(80, 30));
+        clear.addActionListener(e -> {
+            HelperFiles.clearLog();
+            area.setText("No log entries yet.");
+            HelperFiles.log("Helper log cleared from the app");
+        });
+        RoundButton close = new RoundButton("Close", palette.primaryStart,
+                ThemePalette.contrastText(palette.primaryStart), 10, palette);
+        close.setPreferredSize(new Dimension(84, 30));
+        close.addActionListener(e -> {
+            timer.stop();
+            dialog.dispose();
+        });
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                timer.stop();
+            }
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                timer.stop();
+            }
+        });
+        buttons.add(copy);
+        buttons.add(clear);
+        buttons.add(close);
+        card.add(buttons, BorderLayout.SOUTH);
+        root.add(card, BorderLayout.CENTER);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
+    }
+
+    private JTextArea themedTextArea() {
+        JTextArea area = new JTextArea();
+        area.setBackground(palette.secondary);
+        area.setForeground(palette.text);
+        area.setCaretColor(palette.text);
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+        area.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        return area;
+    }
+
+    private void backupSettings() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Back up helper settings");
+        chooser.setSelectedFile(new File("morphe-helper-settings.json"));
+        if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File target = chooser.getSelectedFile();
+        if (target != null && !target.getName().toLowerCase().endsWith(".json")) {
+            target = new File(target.getParentFile(), target.getName() + ".json");
+        }
+        try {
+            HelperFiles.writeStringAtomic(target, settings.toJson());
+            statusLabel.setText("Settings backed up to " + target.getName());
+            statusLabel.setForeground(palette.green);
+        } catch (Exception error) {
+            statusLabel.setText("Could not back up settings: " + error.getMessage());
+            statusLabel.setForeground(palette.red);
+        }
+    }
+
+    private void importSettings() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Import helper settings");
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File source = chooser.getSelectedFile();
+        if (source == null || !source.isFile()) {
+            return;
+        }
+        final HelperSettings imported;
+        try {
+            imported = HelperSettings.parse(HelperFiles.readString(source));
+        } catch (Exception error) {
+            statusLabel.setText("Invalid settings file: " + error.getMessage());
+            statusLabel.setForeground(palette.red);
+            return;
+        }
+        showConfirmDialog("Import settings", "Replace current settings?",
+                "This will replace the helper's source order, downloads, cache, and "
+                        + "appearance settings with the backup from \"" + source.getName()
+                        + "\". Registration is not changed.",
+                "Import settings", () -> {
+                    settings.replaceWith(imported);
+                    saveSilently();
+                    rebuildUi("Settings imported");
+                });
+    }
+
+    private void confirmResetSettings() {
+        showConfirmDialog("Reset settings", "Reset helper settings?",
+                "This will restore the default source order, downloads, cache, and "
+                        + "appearance settings. Your helper registration and cache files "
+                        + "are kept.",
+                "Reset settings", () -> {
+                    settings.resetToDefaults();
+                    saveSilently();
+                    rebuildUi("Settings reset to defaults");
+                });
     }
 
     private void showConfirmDialog(String title, String heading, String body,
@@ -578,7 +818,42 @@ final class SettingsWindow {
         stats.add(clear, BorderLayout.EAST);
         fixRowHeight(stats, 28);
         body.add(stats);
+        body.add(Box.createVerticalStrut(4));
+
+        body.add(buildCacheStepperRow("Keep for", cacheAgeValue,
+                () -> changeCacheAge(-1), () -> changeCacheAge(1)));
+        body.add(Box.createVerticalStrut(3));
+        body.add(buildCacheStepperRow("Maximum size", cacheSizeValue,
+                () -> changeCacheSize(-256), () -> changeCacheSize(256)));
         return card;
+    }
+
+    private JPanel buildCacheStepperRow(String text, JLabel valueLabel,
+                                        Runnable onMinus, Runnable onPlus) {
+        JPanel row = new JPanel(new BorderLayout(8, 0));
+        row.setOpaque(false);
+        JLabel label = new JLabel(text);
+        label.setForeground(palette.muted);
+        label.setFont(font(Font.PLAIN, 11));
+        row.add(label, BorderLayout.WEST);
+        JPanel stepper = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        stepper.setOpaque(false);
+        MiniButton minus = new MiniButton("\u2212", palette);
+        MiniButton plus = new MiniButton("+", palette);
+        gatedControls.add(minus);
+        gatedControls.add(plus);
+        valueLabel.setForeground(palette.text);
+        valueLabel.setFont(font(Font.BOLD, 11));
+        valueLabel.setPreferredSize(new Dimension(58, 22));
+        valueLabel.setHorizontalAlignment(JLabel.RIGHT);
+        minus.addActionListener(e -> onMinus.run());
+        plus.addActionListener(e -> onPlus.run());
+        stepper.add(minus);
+        stepper.add(valueLabel);
+        stepper.add(plus);
+        row.add(stepper, BorderLayout.EAST);
+        fixRowHeight(row, 26);
+        return row;
     }
 
     private JComponent buildActionBar() {
@@ -748,6 +1023,20 @@ final class SettingsWindow {
         saveSilently();
     }
 
+    private void changeCacheAge(int delta) {
+        settings.cacheMaxAgeDays = Math.max(1, Math.min(365,
+                settings.cacheMaxAgeDays + delta));
+        refreshDynamicLabels();
+        saveSilently();
+    }
+
+    private void changeCacheSize(int delta) {
+        settings.cacheMaxSizeMb = Math.max(64, Math.min(102400,
+                settings.cacheMaxSizeMb + delta));
+        refreshDynamicLabels();
+        saveSilently();
+    }
+
     private void applyGating() {
         for (JComponent control : gatedControls) {
             control.setEnabled(registered);
@@ -760,9 +1049,14 @@ final class SettingsWindow {
 
     private void refreshDynamicLabels() {
         connectionsValue.setText(String.valueOf(settings.maxConnections));
+        cacheAgeValue.setText(settings.cacheMaxAgeDays
+                + (settings.cacheMaxAgeDays == 1 ? " day" : " days"));
+        int mb = Math.max(64, Math.min(102400, settings.cacheMaxSizeMb));
+        cacheSizeValue.setText(mb >= 1024 && mb % 1024 == 0
+                ? (mb / 1024) + " GB" : mb + " MB");
         CacheStore.Stats stats = CacheStore.stats();
         cacheStats.setText(stats.files + " file" + (stats.files == 1 ? "" : "s")
-                + "  ·  " + formatBytes(stats.bytes));
+                + "  \u00b7  " + formatBytes(stats.bytes));
     }
 
     private void saveSilently() {
@@ -842,6 +1136,23 @@ final class SettingsWindow {
             for (Component child : container.getComponents()) {
                 layoutRecursively(child);
             }
+        }
+    }
+
+    private static final class ThemedSeparator extends JComponent {
+        private final ThemePalette palette;
+
+        ThemedSeparator(ThemePalette palette) {
+            this.palette = palette;
+            setPreferredSize(new Dimension(1, 9));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 9));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            g.setColor(palette.border);
+            int y = getHeight() / 2;
+            g.drawLine(8, y, getWidth() - 8, y);
         }
     }
 

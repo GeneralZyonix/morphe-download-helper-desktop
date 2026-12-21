@@ -200,12 +200,46 @@ final class DownloadOrchestrator {
                 ? "" : ": " + last.getMessage()), last);
     }
 
+    private static String sourceKeyFor(String label) {
+        if (label == null) {
+            return null;
+        }
+        if (label.startsWith("Morphe")) {
+            return HelperSettings.SOURCE_MORPHE;
+        }
+        if (label.startsWith("APKMirror")) {
+            return HelperSettings.SOURCE_APKMIRROR;
+        }
+        if (label.startsWith("APKPure")) {
+            return HelperSettings.SOURCE_APKPURE;
+        }
+        if (label.startsWith("APKCube")) {
+            return HelperSettings.SOURCE_APKCUBE;
+        }
+        if (label.startsWith("Uptodown")) {
+            return HelperSettings.SOURCE_UPTODOWN;
+        }
+        if (label.startsWith("F-Droid")) {
+            return HelperSettings.SOURCE_FDROID;
+        }
+        if (label.startsWith("GitHub")) {
+            return HelperSettings.SOURCE_GITHUB;
+        }
+        return null;
+    }
+
     private Staged trySource(String name, Callable<Staged> action) {
+        String sourceKey = sourceKeyFor(name);
+        long started = System.currentTimeMillis();
         try {
             Staged staged = action.call();
             if (staged != null) {
                 HelperFiles.log("Source " + name + " delivered "
                         + staged.file.getName());
+                if (sourceKey != null) {
+                    SourceHealth.recordSuccess(sourceKey,
+                            System.currentTimeMillis() - started);
+                }
             }
             return staged;
         } catch (Exception error) {
@@ -215,6 +249,10 @@ final class DownloadOrchestrator {
             }
             HelperFiles.log(name + " failed: " + reason);
             failures.add(name + ": " + HelperOutput.cleanMessage(reason));
+            if (sourceKey != null) {
+                SourceHealth.recordFailure(sourceKey, reason,
+                        System.currentTimeMillis() - started);
+            }
             return null;
         }
     }

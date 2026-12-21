@@ -34,6 +34,7 @@ final class HelperSettings {
     boolean browserVerification = true;
     boolean cacheEnabled = true;
     int cacheMaxAgeDays = 30;
+    int cacheMaxSizeMb = 1024;
     String themeMode = ThemePalette.MODE_SYSTEM;
     String themeAccent = ThemePalette.ACCENT_AURORA;
     String themeSchemeHex = "";
@@ -56,59 +57,65 @@ final class HelperSettings {
             return defaults();
         }
         try {
-            JSONObject root = new JSONObject(HelperFiles.readString(file));
-            HelperSettings settings = defaults();
-            settings.sourceOrder.clear();
-            JSONArray order = root.optJSONArray("sourceOrder");
-            if (order != null) {
-                for (int i = 0; i < order.length(); i++) {
-                    String key = order.optString(i, "").trim().toLowerCase(Locale.US);
-                    if (ALL_SOURCES.contains(key) && !settings.sourceOrder.contains(key)) {
-                        settings.sourceOrder.add(key);
-                    }
-                }
-            }
-            for (String key : ALL_SOURCES) {
-                if (!settings.sourceOrder.contains(key)) {
-                    settings.sourceOrder.add(key);
-                }
-            }
-            JSONArray disabled = root.optJSONArray("disabledSources");
-            if (disabled != null) {
-                for (int i = 0; i < disabled.length(); i++) {
-                    String key = disabled.optString(i, "").trim().toLowerCase(Locale.US);
-                    if (ALL_SOURCES.contains(key)) {
-                        settings.disabledSources.add(key);
-                    }
-                }
-            }
-            settings.multiConnectionDownloads = root.optBoolean(
-                    "multiConnectionDownloads", settings.multiConnectionDownloads);
-            settings.maxConnections = clampConnections(
-                    root.optInt("maxConnections", settings.maxConnections));
-            settings.browserVerification = root.optBoolean(
-                    "browserVerification", settings.browserVerification);
-            settings.cacheEnabled = root.optBoolean("cacheEnabled", settings.cacheEnabled);
-            settings.cacheMaxAgeDays = Math.max(1, Math.min(365,
-                    root.optInt("cacheMaxAgeDays", settings.cacheMaxAgeDays)));
-            settings.themeMode = ThemePalette.normalizeMode(
-                    root.optString("themeMode", settings.themeMode));
-            settings.themeAccent = root.optString("themeAccent", settings.themeAccent);
-            if (!ThemePalette.ACCENTS.contains(settings.themeAccent)) {
-                settings.themeAccent = ThemePalette.ACCENT_AURORA;
-            }
-            settings.themeSchemeHex = ThemePalette.normalizeHex(
-                    root.optString("themeSchemeHex", ""));
-            settings.themeTintSurfaces = root.optBoolean(
-                    "themeTintSurfaces", settings.themeTintSurfaces);
-            return settings;
+            return parse(HelperFiles.readString(file));
         } catch (Exception error) {
             HelperFiles.log("Could not read settings; using defaults", error);
             return defaults();
         }
     }
 
-    void save() throws IOException {
+    static HelperSettings parse(String json) throws Exception {
+        JSONObject root = new JSONObject(json);
+        HelperSettings settings = defaults();
+        settings.sourceOrder.clear();
+        JSONArray order = root.optJSONArray("sourceOrder");
+        if (order != null) {
+            for (int i = 0; i < order.length(); i++) {
+                String key = order.optString(i, "").trim().toLowerCase(Locale.US);
+                if (ALL_SOURCES.contains(key) && !settings.sourceOrder.contains(key)) {
+                    settings.sourceOrder.add(key);
+                }
+            }
+        }
+        for (String key : ALL_SOURCES) {
+            if (!settings.sourceOrder.contains(key)) {
+                settings.sourceOrder.add(key);
+            }
+        }
+        JSONArray disabled = root.optJSONArray("disabledSources");
+        if (disabled != null) {
+            for (int i = 0; i < disabled.length(); i++) {
+                String key = disabled.optString(i, "").trim().toLowerCase(Locale.US);
+                if (ALL_SOURCES.contains(key)) {
+                    settings.disabledSources.add(key);
+                }
+            }
+        }
+        settings.multiConnectionDownloads = root.optBoolean(
+                "multiConnectionDownloads", settings.multiConnectionDownloads);
+        settings.maxConnections = clampConnections(
+                root.optInt("maxConnections", settings.maxConnections));
+        settings.browserVerification = root.optBoolean(
+                "browserVerification", settings.browserVerification);
+        settings.cacheEnabled = root.optBoolean("cacheEnabled", settings.cacheEnabled);
+        settings.cacheMaxAgeDays = Math.max(1, Math.min(365,
+                root.optInt("cacheMaxAgeDays", settings.cacheMaxAgeDays)));
+        settings.cacheMaxSizeMb = Math.max(64, Math.min(102400,
+                root.optInt("cacheMaxSizeMb", settings.cacheMaxSizeMb)));
+        settings.themeMode = ThemePalette.normalizeMode(
+                root.optString("themeMode", settings.themeMode));
+        settings.themeAccent = root.optString("themeAccent", settings.themeAccent);
+        if (!ThemePalette.ACCENTS.contains(settings.themeAccent)) {
+            settings.themeAccent = ThemePalette.ACCENT_AURORA;
+        }
+        settings.themeSchemeHex = ThemePalette.normalizeHex(
+                root.optString("themeSchemeHex", ""));
+        settings.themeTintSurfaces = root.optBoolean(
+                "themeTintSurfaces", settings.themeTintSurfaces);
+        return settings;
+    }
+
+    String toJson() {
         JSONObject root = new JSONObject();
         root.put("sourceOrder", new JSONArray(sourceOrder));
         root.put("disabledSources", new JSONArray(disabledSources));
@@ -117,12 +124,39 @@ final class HelperSettings {
         root.put("browserVerification", browserVerification);
         root.put("cacheEnabled", cacheEnabled);
         root.put("cacheMaxAgeDays", Math.max(1, Math.min(365, cacheMaxAgeDays)));
+        root.put("cacheMaxSizeMb", Math.max(64, Math.min(102400, cacheMaxSizeMb)));
         root.put("themeMode", ThemePalette.normalizeMode(themeMode));
         root.put("themeAccent", ThemePalette.ACCENTS.contains(themeAccent)
                 ? themeAccent : ThemePalette.ACCENT_AURORA);
         root.put("themeSchemeHex", ThemePalette.normalizeHex(themeSchemeHex));
         root.put("themeTintSurfaces", themeTintSurfaces);
-        HelperFiles.writeStringAtomic(file(), root.toString(2));
+        return root.toString(2);
+    }
+
+    void save() throws IOException {
+        HelperFiles.writeStringAtomic(file(), toJson());
+    }
+
+    void replaceWith(HelperSettings other) {
+        sourceOrder.clear();
+        sourceOrder.addAll(other.sourceOrder);
+        disabledSources.clear();
+        disabledSources.addAll(other.disabledSources);
+        multiConnectionDownloads = other.multiConnectionDownloads;
+        maxConnections = clampConnections(other.maxConnections);
+        browserVerification = other.browserVerification;
+        cacheEnabled = other.cacheEnabled;
+        cacheMaxAgeDays = Math.max(1, Math.min(365, other.cacheMaxAgeDays));
+        cacheMaxSizeMb = Math.max(64, Math.min(102400, other.cacheMaxSizeMb));
+        themeMode = ThemePalette.normalizeMode(other.themeMode);
+        themeAccent = ThemePalette.ACCENTS.contains(other.themeAccent)
+                ? other.themeAccent : ThemePalette.ACCENT_AURORA;
+        themeSchemeHex = ThemePalette.normalizeHex(other.themeSchemeHex);
+        themeTintSurfaces = other.themeTintSurfaces;
+    }
+
+    void resetToDefaults() {
+        replaceWith(defaults());
     }
 
     boolean isSourceEnabled(String key) {

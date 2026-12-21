@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /** Validated APK cache keyed by the exact desktop request. */
@@ -174,11 +176,14 @@ final class CacheStore {
     private static void pruneOldEntries() {
         HelperSettings settings = HelperSettings.load();
         long maxAge = Math.max(1, settings.cacheMaxAgeDays) * 24L * 60L * 60L * 1000L;
+        long maxBytes = Math.max(64L, settings.cacheMaxSizeMb) * 1024L * 1024L;
         File dir = cacheDir();
         File[] files = dir.listFiles();
         if (files == null) {
             return;
         }
+        List<EntryInfo> entries = new ArrayList<>();
+        long totalBytes = 0L;
         for (File file : files) {
             if (!file.isFile() || !file.getName().startsWith("cache-")
                     || !file.getName().endsWith(".json")) {
@@ -187,13 +192,39 @@ final class CacheStore {
             try {
                 JSONObject root = new JSONObject(HelperFiles.readString(file));
                 long savedAt = root.optLong("savedAt", 0L);
+                String dataName = root.optString("file", "");
+                long size = dataName.isEmpty() ? 0L
+                        : new File(dir, dataName).length();
+                String key = file.getName().substring("cache-".length(),
+                        file.getName().length() - ".json".length());
                 if (savedAt <= 0 || System.currentTimeMillis() - savedAt > maxAge) {
-                    String key = file.getName().substring("cache-".length(),
-                            file.getName().length() - ".json".length());
                     removeEntry(key);
+                    continue;
                 }
+                entries.add(new EntryInfo(key, savedAt, size));
+                totalBytes += size;
             } catch (Exception ignored) {
             }
+        }
+        entries.sort((left, right) -> Long.compare(left.savedAt, right.savedAt));
+        for (EntryInfo entry : entries) {
+            if (totalBytes <= maxBytes) {
+                break;
+            }
+            removeEntry(entry.key);
+            totalBytes -= entry.size;
+        }
+    }
+
+    private static final class EntryInfo {
+        final String key;
+        final long savedAt;
+        final long size;
+
+        EntryInfo(String key, long savedAt, long size) {
+            this.key = key;
+            this.savedAt = savedAt;
+            this.size = size;
         }
     }
 

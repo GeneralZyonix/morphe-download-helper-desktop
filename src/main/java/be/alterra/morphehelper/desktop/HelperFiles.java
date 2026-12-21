@@ -1,16 +1,21 @@
 package be.alterra.morphehelper.desktop;
 
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.FileWriter;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
-/** Small file helpers: atomic JSON writes and a stderr logger. */
+/** Small file helpers: atomic JSON writes, stderr logging, and a rolling log file. */
 final class HelperFiles {
+
+    private static final Object LOG_LOCK = new Object();
+    private static final long MAX_LOG_BYTES = 1024L * 1024L;
 
     private HelperFiles() {
     }
@@ -26,8 +31,8 @@ final class HelperFiles {
         }
         File temp = File.createTempFile(".morphe-helper-", ".tmp", parent);
         try {
-            try (OutputStream out = new FileOutputStream(temp)) {
-                out.write(content.getBytes(StandardCharsets.UTF_8));
+            try (FileWriter writer = new FileWriter(temp, StandardCharsets.UTF_8)) {
+                writer.write(content);
             }
             try {
                 Files.move(temp.toPath(), target.toPath(),
@@ -50,12 +55,80 @@ final class HelperFiles {
     }
 
     static void log(String message) {
+        String line = timestamp() + " I " + message;
         System.err.println("[morphe-desktop-helper] " + message);
+        appendLog(line);
     }
 
     static void log(String message, Throwable error) {
         String detail = error == null || error.getMessage() == null
                 ? "" : ": " + error.getMessage();
+        String line = timestamp() + " E " + message + detail;
         System.err.println("[morphe-desktop-helper] " + message + detail);
+        appendLog(line);
+    }
+
+    static File logFile() {
+        return new File(HelperPaths.dataDir(), "logs/helper.log");
+    }
+
+    static String readLog() {
+        File file = logFile();
+        if (!file.isFile()) {
+            return "";
+        }
+        synchronized (LOG_LOCK) {
+            try {
+                String text = new String(Files.readAllBytes(file.toPath()),
+                        StandardCharsets.UTF_8);
+                if (text.length() > 200_000) {
+                    return text.substring(text.length() - 200_000);
+                }
+                return text;
+            } catch (Exception error) {
+                return "(Could not read log: " + error.getMessage() + ")";
+            }
+        }
+    }
+
+    static void clearLog() {
+        File file = logFile();
+        synchronized (LOG_LOCK) {
+            if (file.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+        }
+    }
+
+    private static void appendLog(String line) {
+        File file = logFile();
+        synchronized (LOG_LOCK) {
+            try {
+                File parent = file.getParentFile();
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                    return;
+                }
+                if (file.isFile() && file.length() > MAX_LOG_BYTES) {
+                    File previous = new File(parent, "helper.log.prev");
+                    //noinspection ResultOfMethodCallIgnored
+                    previous.delete();
+                    if (!file.renameTo(previous)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        file.delete();
+                    }
+                }
+                try (FileWriter writer = new FileWriter(file, StandardCharsets.UTF_8, true)) {
+                    writer.write(line);
+                    writer.write(System.lineSeparator());
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static String timestamp() {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+                .format(new Date());
     }
 }
