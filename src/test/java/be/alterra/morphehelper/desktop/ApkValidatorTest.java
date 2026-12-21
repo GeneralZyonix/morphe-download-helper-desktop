@@ -57,8 +57,14 @@ public class ApkValidatorTest {
 
     private static HelperRequest request(String pkg, String version, long[] codes,
                                          boolean allowSplit, String fileType) {
+        return request(pkg, version, codes, allowSplit, fileType, -1);
+    }
+
+    private static HelperRequest request(String pkg, String version, long[] codes,
+                                         boolean allowSplit, String fileType,
+                                         int minSdk) {
         return new HelperRequest(1, "id", "Morphe Desktop", "2.8.0",
-                pkg, "Demo", "#123456", version, codes, -1L, -1,
+                pkg, "Demo", "#123456", version, codes, -1L, minSdk,
                 new String[0], new String[]{"arm64-v8a"}, "mobile",
                 fileType, allowSplit, false,
                 null, null, new File("unused"));
@@ -125,6 +131,21 @@ public class ApkValidatorTest {
             fail("split accepted when disallowed");
         } catch (java.io.IOException expected) {
             assertTrue(expected.getMessage().contains("plain APK"));
+        }
+    }
+
+    @Test
+    public void rejectsApkRequiringNewerSdkThanRequestedMinimum() throws Exception {
+        File apk = writeTemp(fixtureApk(), ".part");
+        // Fixture has minSdkVersion 24.
+        ApkValidator.validate(apk,
+                request("com.example.demo", "1.2.3", new long[]{42}, true, null, 24));
+        try {
+            ApkValidator.validate(apk,
+                    request("com.example.demo", "1.2.3", new long[]{42}, true, null, 23));
+            fail("APK with too-new minSdk accepted");
+        } catch (java.io.IOException expected) {
+            assertTrue(expected.getMessage().contains("SDK 24"));
         }
     }
 

@@ -89,6 +89,24 @@ public class HelperRequestTest {
         assertFalse(request.acceptsPlainApk());
     }
 
+    @Test
+    public void compatibleFallbackRequestDropsBuildCodesAndOldVersion() throws Exception {
+        File requestFile = File.createTempFile("request-", ".json");
+        requestFile.deleteOnExit();
+        String json = "{\"packageName\":\"com.example.demo\","
+                + "\"versionName\":\"1.2.3\",\"versionCodes\":[42],"
+                + "\"deviceVersionCode\":42,\"compatibleVersionNames\":[\"1.1.0\"],"
+                + "\"allowSplitArchive\":true,\"outputDir\":\"/tmp/out\"}";
+        Files.write(requestFile.toPath(), json.getBytes(StandardCharsets.UTF_8));
+        HelperRequest request = HelperRequest.load(requestFile);
+        HelperRequest fallback = request.withVersionFallback("1.1.0");
+        assertEquals("1.1.0", fallback.versionName);
+        assertEquals(0, fallback.versionCodes.length);
+        assertEquals(0, fallback.validationCodes().length);
+        assertEquals(0, fallback.compatibleVersionNames.length);
+        assertEquals(request.packageName, fallback.packageName);
+    }
+
     @Test(expected = java.io.IOException.class)
     public void rejectsRequestWithoutOutputDir() throws Exception {
         File requestFile = File.createTempFile("request-", ".json");

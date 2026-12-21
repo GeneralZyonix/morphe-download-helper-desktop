@@ -58,18 +58,15 @@ final class DownloadOrchestrator {
         if (!stagingDir.isDirectory() && !stagingDir.mkdirs()) {
             throw new IOException("Could not create helper work folder " + stagingDir);
         }
-        boolean forceBrowser = "1".equals(System.getenv("MORPHE_HELPER_FORCE_BROWSER"));
         Staged staged = null;
-        if (!forceBrowser) {
-            staged = trySource("Cache", () -> tryCache());
+        staged = trySource("Cache", () -> tryCache());
+        if (staged != null) {
+            return staged;
+        }
+        for (String source : settings.enabledSources()) {
+            staged = tryConfiguredSource(source);
             if (staged != null) {
                 return staged;
-            }
-            for (String source : settings.enabledSources()) {
-                staged = tryConfiguredSource(source);
-                if (staged != null) {
-                    return staged;
-                }
             }
         }
         if (staged == null && settings.browserVerification) {
@@ -489,10 +486,7 @@ final class DownloadOrchestrator {
             browser.close();
             browser = null;
         }
-        if ("1".equals(System.getenv("MORPHE_HELPER_KEEP_WORK"))) {
-            HelperFiles.log("Keeping work folder " + stagingDir);
-            return;
-        }
+        http.clearBrowser();
         deleteRecursively(stagingDir);
     }
 

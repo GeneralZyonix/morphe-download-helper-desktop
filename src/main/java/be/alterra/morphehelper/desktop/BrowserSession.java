@@ -52,6 +52,7 @@ final class BrowserSession {
     private Cdp cdp;
     private String userAgent = Http.USER_AGENT;
     private boolean opened;
+    private Thread shutdownHook;
 
     BrowserSession(File profileDir, Consumer<String> status) {
         this.profileDir = profileDir;
@@ -99,6 +100,17 @@ final class BrowserSession {
         builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
         builder.redirectError(ProcessBuilder.Redirect.DISCARD);
         process = builder.start();
+        Thread hook = new Thread(() -> {
+            Process current = process;
+            if (current != null && current.isAlive()) {
+                current.destroy();
+            }
+        }, "morphe-helper-browser-cleanup");
+        try {
+            Runtime.getRuntime().addShutdownHook(hook);
+            shutdownHook = hook;
+        } catch (Exception ignored) {
+        }
         try {
             waitForDevTools();
             connectToPage();
@@ -201,10 +213,21 @@ final class BrowserSession {
                 try {
                     if (!process.waitFor(2, TimeUnit.SECONDS)) {
                         process.destroy();
+                        if (!process.waitFor(1, TimeUnit.SECONDS)) {
+                            process.destroyForcibly();
+                        }
                     }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     process.destroyForcibly();
+                }
+            }
+            Thread hook = shutdownHook;
+            shutdownHook = null;
+            if (hook != null) {
+                try {
+                    Runtime.getRuntime().removeShutdownHook(hook);
+                } catch (IllegalStateException ignored) {
                 }
             }
             webSocket = null;

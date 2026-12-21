@@ -166,9 +166,9 @@ final class ApkMirrorResolver implements ApkMirrorSource.Host {
 
     @Override
     public int deviceSdk() {
-        // Morphe Desktop requests do not send a target phone SDK. Do not reject
-        // a variant based on a guessed device level.
-        return Integer.MAX_VALUE;
+        // Morphe Desktop may omit minSdk. When it is present, use it as the
+        // target Android API level for filtering variants, matching Android.
+        return request.minSdk > 0 ? request.minSdk : Integer.MAX_VALUE;
     }
 
     @Override

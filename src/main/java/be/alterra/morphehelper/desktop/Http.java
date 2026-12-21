@@ -93,6 +93,8 @@ final class Http {
     private BrowserSession browser;
     private boolean multiConnectionDownloads = true;
     private int maxConnections = 4;
+    private final Map<String, String> browserHtmlCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final long SEGMENT_MIN_BYTES = 5L * 1024L * 1024L;
 
@@ -136,6 +138,11 @@ final class Http {
         }
     }
 
+    void clearBrowser() {
+        this.browser = null;
+        browserHtmlCache.clear();
+    }
+
     void configureDownloads(boolean multiConnection, int connections) {
         this.multiConnectionDownloads = multiConnection;
         this.maxConnections = HelperSettings.clampConnections(connections);
@@ -147,6 +154,12 @@ final class Http {
 
     String getText(String url, String referer, Map<String, String> extraHeaders)
             throws IOException {
+        String host = hostOf(url);
+        if (browser != null && (isHost(host, "apkmirror.com")
+                || isHost(host, "apkpure.com") || isHost(host, "uptodown.com")
+                || isHost(host, "apkcube.com"))) {
+            return browserFetch(url);
+        }
         Request.Builder builder = new Request.Builder()
                 .url(url)
                 .header("User-Agent", userAgent)
@@ -183,9 +196,16 @@ final class Http {
     }
 
     private String browserFetch(String url) throws IOException {
+        String cached = browserHtmlCache.get(url);
+        if (cached != null) {
+            return cached;
+        }
         HelperFiles.log("Using browser verification for " + url);
         String html = browser.fetchHtml(url);
         cookieJar.importCookies(browser.cookies());
+        if (html != null && !html.isEmpty()) {
+            browserHtmlCache.put(url, html);
+        }
         return html;
     }
 

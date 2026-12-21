@@ -56,6 +56,11 @@ final class ApkValidator {
                         + expectedCodes(request));
             }
         }
+        if (request.minSdk > 0 && info.minSdk > 0 && info.minSdk > request.minSdk) {
+            throw new IOException("Downloaded " + type + " requires Android SDK "
+                    + info.minSdk + ", above the requested minimum SDK "
+                    + request.minSdk);
+        }
         return new Result(type, info);
     }
 

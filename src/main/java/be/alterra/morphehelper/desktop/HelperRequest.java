@@ -166,6 +166,20 @@ final class HelperRequest {
         return versionName != null && !versionName.isEmpty();
     }
 
+    /**
+     * Builds an attempt for one of Morphe's compatibleVersionNames. The
+     * compatible version has its own build codes that Morphe did not supply,
+     * so only its version name is enforced.
+     */
+    HelperRequest withVersionFallback(String compatibleVersionName) {
+        return new HelperRequest(protocolVersion, requestId, callerName,
+                callerVersion, packageName, appName, appColor,
+                compatibleVersionName, new long[0], -1L, minSdk,
+                new String[0], supportedAbis, formFactor, fileType,
+                allowSplitArchive, stockInstallRequired,
+                webSearchUrl, fallbackWebUrl, outputDir);
+    }
+
     static boolean isSplitType(String value) {
         if (value == null) {
             return false;
