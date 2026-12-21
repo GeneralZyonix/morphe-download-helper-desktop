@@ -25,7 +25,7 @@ public class DesktopShortcutTest {
         temp.deleteOnExit();
         System.setProperty("morphe.helper.desktopDir", new File(temp, "desktop").getAbsolutePath());
         System.setProperty("morphe.helper.dataDir", new File(temp, "data").getAbsolutePath());
-        File jar = new File(temp, "MorpheDownloadHelperDesktop-v0.1.0.jar");
+        File jar = new File(temp, "MorpheDownloadHelperDesktop-v0.2.0.jar");
         Files.write(jar.toPath(), new byte[]{1, 2, 3});
         jar.deleteOnExit();
         System.setProperty("morphe.helper.jar", jar.getAbsolutePath());

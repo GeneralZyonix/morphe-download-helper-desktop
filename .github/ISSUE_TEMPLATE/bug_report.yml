@@ -15,7 +15,7 @@ body:
     attributes:
       label: Helper version
       description: Shown by `java -jar MorpheDownloadHelperDesktop-vX.jar --version` or in Morphe Desktop's APK download helpers list.
-      placeholder: "0.1.0"
+      placeholder: "0.2.0"
     validations:
       required: true
 

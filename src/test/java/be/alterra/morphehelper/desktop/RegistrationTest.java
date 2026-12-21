@@ -25,7 +25,7 @@ public class RegistrationTest {
 
     @Test
     public void registrationIncludesLaunchJar() {
-        File jar = new File("build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar");
+        File jar = new File("build/libs/MorpheDownloadHelperDesktop-v0.2.0.jar");
         JSONObject json = Registration.buildJson(jar, true);
         JSONObject launch = json.getJSONObject("launch");
         assertEquals("jar", launch.getString("type"));

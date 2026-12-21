@@ -1,7 +1,10 @@
 # Desktop helper validation report
 
 Date: 2026-12-21
-Build under test: `MorpheDownloadHelperDesktop-v0.1.0.jar` (plus unit tests)
+Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus unit tests).
+An earlier `0.1.0` code snapshot produced the original source matrix; the
+version bump changed only release metadata and the added optional features
+below were validated separately on the same code base.
 
 ## Source and source-order matrix
 
@@ -24,6 +27,12 @@ before delivery.
 | APKCube | `apkcube` | Search/hold automation works, but Cloudflare Turnstile blocked completion in automated runs | Marked experimental; needs interactive verification help |
 | VirusTotal opt-in | `fdroid` + mock VirusTotal server | Delivery succeeded; report parsed (`0 malicious, 1 suspicious of 71 engines`); API key absent from stderr and helper.log | Mock API; live test needs a user API key |
 | Cache hit | enabled cache on repeat request | Unit-tested and previously validated live | Cache invalidated/revalidated before reuse |
+| Manual link | `manual` (configured F-Droid URL) | Delivered `org.fdroid.fdroid-2.0.3.apk` (12,774,751 B) | Tried as first source; log shows manual link URL |
+| Aptoide | `aptoide` | Delivered `com.termux-0.118.0.apk` (3,541,788 B) from `pool.apk.aptoide.com` | Exact version code 118 selected; MD5 matched |
+| Appteka | `appteka` | Delivered TermuxLite `com.termux-1.2.6.apk` (1,854,156 B) from `appteka.store` | Search/app-page parse; SHA-1 matched |
+| GitHub pinned repos | `github` with pinned `termux/termux-app` | Delivered `com.termux-0.118.3.apk` (35,106,607 B) | Pinned repo listed first before discovery results |
+| APK signature/checksum logging | Manual F-Droid, Aptoide, Appteka, GitHub runs | Logs include MD5/SHA-1/SHA-256 and signer/certificate details; F-Droid signer cert SHA-256 `43238d51...c9ccab` | Signature status/algorithm displayed |
+| APKPure click-fallback package filter | Unit test + live retest | Promo anchors (`com.apkpure.aegon`) filtered; script includes package guard | `NewSourcesTest` added |
 
 APKMirror optimization measured on the Reddit request: live run dropped from
 about 12.7 seconds with six full browser navigations to about 9.2 seconds by
@@ -51,10 +60,37 @@ browser navigation.
 - Added five interface languages: English, Nederlands, Deutsch, Français, Español,
   plus System (follows OS locale).
 - Settings UI, dialogs, source names/descriptions, theme/accent labels, log
-  viewer and installer/updater dialogs use `Messages` / `i18n/messages*.properties`.
+  viewer, installer/updater dialogs, and APK details use `Messages` /
+  `i18n/messages*.properties`.
 - Unit test checks all translation bundles contain the same keys and placeholders.
 - Rendered screenshots verified English and Dutch layouts; button widths adapt
   to translated labels.
+- General settings has **General** and **Sources** tabs (VirusTotal, language,
+  manual links, GitHub token/pinned repos).
+- Extra settings adds **Inspect APK...** for metadata, checksums, and signing
+  certificate details.
+- Version bumped to `0.2.0`; `CHANGELOG.md` prepared for the first release.
+  No tag or GitHub release has been published.
+
+## Real Morphe Desktop PR #507 retest
+
+- Rebuilt `MorpheDownloadHelperDesktop-v0.2.0.jar`, registered it, updated the
+  trusted helper entry in the local Morphe Desktop PR #507 test config, and
+  launched the real `morphe-desktop-2.8.0-all.jar` UI.
+- Clicked Reddit 2026.40.0 -> **Get with Morphe Download Helper Desktop**.
+  UI showed "Started Morphe Download Helper Desktop v0.2.0", live progress
+  from sources in configured order, then completed:
+  - Log: validated `com.reddit.frontpage 2026.40.0` versionCode 2640090 from
+    `d.apkpure.com` (142,168,062-byte XAPK), checksums logged.
+  - Log: browser closed, helper exited 0, `Delivered .../com.reddit.frontpage-2026.40.0.xapk`.
+  - Morphe UI: "Downloaded by Morphe Download Helper Desktop · d.apkpure.com",
+    parsed `v2026.40.0 build 2640090 minSdk=29`, and enabled **Patchen**.
+- During the first attempt, APKCube Turnstile waited indefinitely; the helper
+  was then updated to cap the Turnstile wait at 20 seconds and throw cleanly so
+  source fallback continues. The retest above used that fix and fully completed.
+- Cancel test: clicking Morphe's **Annuleren** during the first APKCube browser
+  attempt terminated the helper/browser and returned the UI to the apps screen
+  with no delivered file.
 
 ## Manual/interactive items still needing user help
 

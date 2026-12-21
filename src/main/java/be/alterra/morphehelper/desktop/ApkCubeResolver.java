@@ -144,7 +144,7 @@ final class ApkCubeResolver {
             double hy = hold.getDouble("y");
             HelperFiles.log("APKCube verification hold button at " + hx + "," + hy
                     + " (attempt " + attempt + ")");
-            session.pressAndHoldUntil(hx, hy, 5000L, () -> {
+            session.pressAndHoldUntil(hx, hy, 8000L, () -> {
                 try {
                     String width = session.evaluate(holdProgressExpression());
                     if (width == null || width.isEmpty()) {
@@ -154,7 +154,7 @@ final class ApkCubeResolver {
                     if (width.endsWith("%")) {
                         width = width.substring(0, width.length() - 1).trim();
                     }
-                    return Double.parseDouble(width) >= 99.5;
+                    return Double.parseDouble(width) >= 99.95;
                 } catch (Exception ignored) {
                     return false;
                 }
@@ -173,18 +173,33 @@ final class ApkCubeResolver {
                     + "return 'done';})()").equals("waiting");
             HelperFiles.log("APKCube verification result: " + state);
             if (!stillWaiting) {
-                sleepQuietly(1200);
-                String tokenInfo = session.evaluate("(function(){"
-                        + "var cf=document.querySelector('#cf-turnstile');"
-                        + "if(!cf)return 'no-turnstile';"
-                        + "var t=document.querySelector('input[name=cf-turnstile-response]');"
-                        + "return 'turnstile token=' + (t?t.value.length:0);})()");
-                HelperFiles.log("APKCube " + tokenInfo);
-                if (tokenInfo != null && tokenInfo.contains("token=0")) {
-                    output.progress(null, null,
-                            "Complete the Cloudflare check in the browser window if shown");
+                long tokenDeadline = System.currentTimeMillis() + 20_000L;
+                boolean progressShown = false;
+                while (System.currentTimeMillis() < tokenDeadline) {
+                    sleepQuietly(500);
+                    String tokenInfo = session.evaluate("(function(){"
+                            + "var cf=document.querySelector('#cf-turnstile');"
+                            + "if(!cf)return 'no-turnstile';"
+                            + "var t=document.querySelector('input[name=cf-turnstile-response]');"
+                            + "return 'turnstile token=' + (t?t.value.length:0);})()");
+                    if (tokenInfo != null && tokenInfo.startsWith("no-turnstile")) {
+                        HelperFiles.log("APKCube " + tokenInfo);
+                        return;
+                    }
+                    if (tokenInfo != null && !tokenInfo.contains("token=0")) {
+                        HelperFiles.log("APKCube " + tokenInfo);
+                        return;
+                    }
+                    if (!progressShown) {
+                        progressShown = true;
+                        HelperFiles.log("APKCube " + (tokenInfo == null
+                                ? "turnstile pending" : tokenInfo));
+                        output.progress(null, null,
+                                "Complete the Cloudflare check in the browser window if shown");
+                    }
                 }
-                return;
+                HelperFiles.log("APKCube Turnstile was not completed in time");
+                throw new IOException("APKCube Turnstile verification was not completed");
             }
             sleepQuietly(500);
         }

@@ -41,7 +41,8 @@ final class GitHubReleaseResolver {
     }
 
     private static final String API = "https://api.github.com";
-    private static final String USER_AGENT = "Morphe-Download-Helper-Desktop/0.1.0";
+    private static final String USER_AGENT =
+            "Morphe-Download-Helper-Desktop/" + BuildInfo.version();
 
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
             .followRedirects(true)

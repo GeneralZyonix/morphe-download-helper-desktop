@@ -10,8 +10,8 @@ Desktop's external download-helper protocol.
 > by the Morphe project. Morphe ships no helper of its own and does not endorse
 > any helper.
 
-> **Status: early preview (0.1.0).** Requires a Morphe Desktop build with
-> download-helper support (upstream PR
+> **Status: 0.2.0 (first public release prepared; not yet tagged or published).**
+> Requires a Morphe Desktop build with download-helper support (upstream PR
 > [#507](https://github.com/MorpheApp/morphe-desktop/pull/507)).
 
 ![Morphe Download Helper Desktop settings window](docs/app-window.png)
@@ -28,9 +28,9 @@ app:
 - the same "downloader, not patcher" rule: it never installs, modifies, or
   uploads an app;
 - APK, XAPK, APKS, and APKM support when the request allows split archives;
-- the same source order ideas (Morphe link/resolver, APKMirror, APKPure,
-  APKCube, Uptodown, F-Droid, GitHub releases), now configurable in the desktop
-  settings window.
+- the same source order ideas (Manual link, Morphe link/resolver, APKMirror,
+  APKPure, APKCube, Aptoide, Appteka, Uptodown, F-Droid, GitHub releases), now
+  configurable in the desktop settings window.
 
 It is **not** a port of the Android app's UI or Android-only plumbing. Morphe
 Desktop starts a helper jar with a `request.json` file, writes progress/result
@@ -39,18 +39,21 @@ folder. There are no Android Activities, Intents, WebViews, or
 SharedPreferences here. The helper is a self-contained Java 17 jar built with
 Gradle and uses OkHttp, org.json, and apk-parser.
 
-## Supported sources (0.1.0)
+## Supported sources (0.2.0)
 
 | Source | Status |
 | --- | --- |
+| Manual link (configured URLs) | Supported for direct APK/XAPK/APKS/APKM and supported page links |
 | Morphe link (`webSearchUrl` and resolver redirects) | Supported |
 | Morphe public resolver API (`api.morphe.software`) | Supported |
 | F-Droid package API | Supported |
 | APKPure direct endpoint + mobile version API | Supported, with browser page fallback |
 | Uptodown mobile API | Supported, with Turnstile browser fallback |
-| APKMirror HTML resolver | Supported, with browser verification fallback |
-| APKCube catalogue | Experimental browser flow |
-| GitHub/GitLab/Gitea release assets | Supported (GitHub automatic search needs a version) |
+| APKMirror HTML resolver | Supported, with fast browser verification fallback |
+| APKCube catalogue | Experimental browser flow (auto hold; Turnstile may need a manual check) |
+| Aptoide public API | Supported (`listAppVersions`/`getApp`, MD5 verification) |
+| Appteka store | Supported (HTML search/app pages, older versions, SHA-1 verification) |
+| GitHub/GitLab/Gitea release assets | Supported (GitHub token/pinned repos optional; automatic search needs a version) |
 
 Cloudflare-protected page requests (notably APKMirror) use a visible Chrome,
 Edge, Chromium, or Brave window when plain HTTP gets a challenge. The helper
@@ -83,22 +86,30 @@ in `settings.json` under the helper's per-user data folder:
   falls back to a single resumable stream.
 - **Browser verification** — controls whether Chrome/Edge may open for
   Cloudflare challenges.
-- **Extra settings  General settings.** is also available from the main action
-  bar; it contains the VirusTotal opt-in and localization options.
-- **General settings** (main action bar) - opens app-wide options, including
-  **Language** (System, English, Nederlands, Deutsch, Français, Español;
-  System follows the OS language) and the opt-in **VirusTotal checks**
-  setting. VirusTotal is off by default; when
-  enabled with a free API key, the helper looks up the delivered file's
-  SHA-256 hash after download and logs the result. Only the hash is sent unless
-  **Upload unknown files for scanning** is also enabled (public API limit
-  32 MB). VirusTotal errors never block or fail a download, and the API key is
-  stored only in `settings.json` and is never logged.
+- **Extra settings -> General settings...** is also available from the main
+  action bar; **General settings** has two tabs:
+  - **General** - **Language** (System, English, Nederlands, Deutsch, Français,
+    Español; System follows the OS language) and the opt-in **VirusTotal
+    checks** setting. VirusTotal is off by default; when enabled with a free
+    API key, the helper looks up the delivered file's SHA-256 hash after
+    download and logs the result. Only the hash is sent unless **Upload unknown
+    files for scanning** is also enabled (public API limit 32 MB). VirusTotal
+    errors never block or fail a download, and the API key is stored only in
+    `settings.json` and is never logged.
+  - **Sources** - **Manual links** (one URL per line, tried by the Manual link
+    source), optional **GitHub API token** (stored locally, never logged), and
+    **pinned GitHub repositories** (one `owner/repo` per line, searched before
+    normal GitHub discovery results).
 - **Local cache** - validated APKs are cached by exact package/version/build/
   ABI request, revalidated before reuse, and pruned by the configurable **Keep
   for** (days) and **Maximum size** cache limits.
 - **Extra settings → Source status…** — per-source attempt/success/failure
   counts, last duration, last error, and a Reset stats button.
+- **Extra settings -> Inspect APK...** - choose an APK or split archive to
+  inspect package/version/versionCode/minSdk metadata, MD5/SHA-1/SHA-256
+  checksums, signature status, signer certificate SHA-256, signature algorithm,
+  and certificate validity dates. Validation/delivery logs also include
+  checksums and signature details.
 - **Extra settings → View log…** — detailed rolling helper log viewer with
   **Copy**, **Save...**, and **Clear** (also written to `logs/helper.log` under
   the data folder). The dialog itself summarizes what is recorded and shows a
@@ -107,8 +118,8 @@ in `settings.json` under the helper's per-user data folder:
   request fields, settings snapshot, source order and attempts with durations,
   HTTP statuses/content types/timings, browser steps/challenge state/download
   events, cache decisions, validation metadata (package/version/versionCode/
-  minSdk/size) and delivered SHA-256. User home paths, URL tokens/keys/
-  signatures, and Authorization/Cookie values are redacted automatically before
+  minSdk/size), MD5/SHA-1/SHA-256 and signature details. User home paths, URL
+  keys/tokens/signatures, and Authorization/Cookie values are redacted automatically before
   the log is written, so copied/saved logs are safer to share with issue
   reports.
 - **Extra settings → Back up settings… / Import settings… / Reset settings…** —
@@ -151,7 +162,7 @@ Limitations in this milestone:
   Cloudflare Turnstile step may need a manual check in the browser window and
   the flow can fail on layout changes.
 - GitHub automatic search requires a version and is subject to GitHub API rate
-  limits.
+  limits unless a token is configured under **General settings → Sources**.
 - Updating installs a new side-by-side jar; restart the helper to use it. The
   SIGTERM/cancel path exits cleanly and Morphe stops the helper and browser
   descendants.
@@ -168,7 +179,7 @@ Requires JDK 17 or 21 (the included Gradle 8.9 wrapper is tested with JDK 21).
 The runnable jar is written to:
 
 ```text
-build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
+build/libs/MorpheDownloadHelperDesktop-v0.2.0.jar
 ```
 
 ## Easy launch
@@ -192,7 +203,7 @@ Run the jar once with no arguments, or double-click the launcher for your
 platform, to open the settings window:
 
 ```bash
-java -jar build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
+java -jar build/libs/MorpheDownloadHelperDesktop-v0.2.0.jar
 ```
 
 Settings are locked until the helper is registered. Click the green
@@ -217,7 +228,7 @@ Morphe creates a request folder containing `request.json` and an empty
 `output/` folder, then runs:
 
 ```text
-java -jar MorpheDownloadHelperDesktop-v0.1.0.jar --morphe-request <request.json>
+java -jar MorpheDownloadHelperDesktop-v0.2.0.jar --morphe-request <request.json>
 ```
 
 The helper writes `progress.json` next to `request.json` while working and
@@ -238,8 +249,9 @@ The unit tests cover request parsing (including compatible-version fallback),
 registration/`--morphe-describe` JSON, APK/XAPK validation and minSdk checks
 with a tiny fixture built by `aapt2`, atomic progress/result writes,
 settings/cache/theme round-trips, cache and source-health logging, segmented
-HTTP Range downloads, GitHub/APKPure/APKCube parsing, and desktop shortcut
-creation.
+HTTP Range downloads, GitHub/APKPure/APKCube/Aptoide/Appteka/manual-link
+parsing, localization bundle parity, VirusTotal, updater/installer,
+signature/checksum inspection, and desktop shortcut creation.
 
 CI runs the tests and builds the jar on every push/PR
 (`.github/workflows/build.yml`). Pushing a `v*` tag triggers
@@ -248,7 +260,7 @@ version, builds the jar, packages it with the launchers and README, and writes
 `SHA256SUMS.txt`. See [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md) for keeping
 shared parsers in sync with the Android helper, and
 [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for the latest source/app validation
-matrix.
+matrix, and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

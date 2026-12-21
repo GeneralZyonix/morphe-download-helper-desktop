@@ -39,7 +39,7 @@ jobs:
           JAR="build/libs/MorpheDownloadHelperDesktop-v${VERSION}.jar"
           test -f "$JAR"
           cp "$JAR" dist/
-          cp LICENSE README.md dist/
+          cp LICENSE README.md CHANGELOG.md dist/
           cp Start-Morphe-Download-Helper.bat dist/
           cp Start-Morphe-Download-Helper.command dist/
           cp start-morphe-download-helper.sh dist/
