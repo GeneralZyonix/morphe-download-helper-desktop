@@ -18,18 +18,31 @@ public class IconAssetTest {
             assertNotNull("icon.png is missing", input);
             BufferedImage image = ImageIO.read(input);
             assertNotNull(image);
-            assertEquals(512, image.getWidth());
-            assertEquals(512, image.getHeight());
+            assertEquals(1024, image.getWidth());
+            assertEquals(1024, image.getHeight());
             assertEquals("top-left corner should be transparent",
                     0, image.getRGB(0, 0) >>> 24);
             assertEquals("top-right corner should be transparent",
-                    0, image.getRGB(511, 0) >>> 24);
+                    0, image.getRGB(1023, 0) >>> 24);
             assertEquals("bottom-left corner should be transparent",
-                    0, image.getRGB(0, 511) >>> 24);
+                    0, image.getRGB(0, 1023) >>> 24);
             assertEquals("bottom-right corner should be transparent",
-                    0, image.getRGB(511, 511) >>> 24);
+                    0, image.getRGB(1023, 1023) >>> 24);
             assertEquals("center should stay opaque",
-                    255, image.getRGB(256, 256) >>> 24);
+                    255, image.getRGB(512, 512) >>> 24);
+        }
+    }
+
+    @Test
+    public void headerLogoIsPreRenderedFromThePatchPassArtwork() throws Exception {
+        try (InputStream input = IconAssetTest.class.getResourceAsStream("/header-icon.png")) {
+            assertNotNull("header-icon.png is missing", input);
+            BufferedImage image = ImageIO.read(input);
+            assertNotNull(image);
+            assertEquals(128, image.getWidth());
+            assertEquals(128, image.getHeight());
+            assertEquals(0, image.getRGB(0, 0) >>> 24);
+            assertEquals(255, image.getRGB(64, 64) >>> 24);
         }
     }
 

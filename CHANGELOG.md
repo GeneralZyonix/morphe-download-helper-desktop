@@ -12,6 +12,14 @@ Version `0.2.0` is the first public release.
   card with the developer avatar, developer role, and buttons opening the
   desktop GitHub, Reddit post, and Android GitHub repository.
 
+### Changed
+
+- **Restored the original Patch Pass logo** used by the mobile app, rendered from
+  the official 1024×1024 artwork with cleaned transparent corners. Generates
+  `icon.png` (1024×1024), `header-icon.png` (128×128, pre-rendered for crisp
+  display), and multi-size transparent `icon.ico` frames with high-quality
+  area-averaged downscaling.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

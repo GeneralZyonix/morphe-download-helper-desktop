@@ -168,7 +168,7 @@ Requires JDK 17 or 21 (tested with JDK 21 and the included Gradle 8.9 wrapper):
 ```
 
 The runnable JAR is written to `build/libs/MorpheDownloadHelperDesktop-v0.2.0.jar`.
-The test suite covers 77 tests across request parsing, protocol/registration,
+The test suite covers 78 tests across request parsing, protocol/registration,
 validation, cache, segmented HTTP downloads, sources, manual redirect links,
 localization parity, icon assets, VirusTotal, installer/updater, signature
 inspection, and shortcut creation. See

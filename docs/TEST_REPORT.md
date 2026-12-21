@@ -1,7 +1,7 @@
 # Desktop helper validation report
 
 Date: 2026-12-21
-Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus 77 unit tests).
+Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus 78 unit tests).
 An earlier `0.1.0` code snapshot produced the original source matrix; the
 version bump changed release metadata and the added features below were
 validated on the same code base.
@@ -70,10 +70,10 @@ Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
 - Rebuilt `SettingsWindow` as a modern top-header + top tab bar window
   (**Home / Sources / Downloads / Settings**) with readable high-contrast
   active tabs and a 64px header logo.
-- Redrew the app artwork as clean high-resolution vector-style geometry with
-  transparent corners: `icon.png` (512×512), `header-icon.png` (128×128), and
-  multi-frame `icon.ico` (16/20/24/32/40/48/64/128/256), removing the noisy
-  dashed/text details that broke down at header size.
+- Restored the original **Patch Pass** logo matching the mobile app, using the
+  official 1024×1024 artwork cleaned of white corners and pre-rendered at
+  128px for the header and in multi-size ICO frames with area-averaged
+  downscaling.
 - Added the developer credit and community links: Home shows **Developed by
   GeneralZyonix** (clickable), and Settings → **About & links** shows the
   developer avatar plus buttons for Desktop GitHub, Reddit, and Android GitHub.
