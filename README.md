@@ -104,6 +104,21 @@ The runnable jar is written to:
 build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
 ```
 
+## Easy launch
+
+Put the launcher next to the jar in the same folder:
+
+- **Windows:** double-click `Start-Morphe-Download-Helper.bat`. It finds the
+  newest `MorpheDownloadHelperDesktop*.jar` beside it and starts it with
+  `javaw`/`java`, so `.jar` file associations are not needed.
+- **macOS:** double-click `Start-Morphe-Download-Helper.command` (if macOS
+  blocks it, right-click → Open, or run `chmod +x` on it once).
+- **Linux:** run `./start-morphe-download-helper.sh` (or `sh
+  start-morphe-download-helper.sh`).
+
+The launchers need Java 17 or newer installed. If Java is missing they show a
+short message pointing to https://adoptium.net/.
+
 ## Register with Morphe Desktop
 
 Run the jar once with no arguments to register and open the settings window:

@@ -49,8 +49,15 @@ public final class Main {
                         return 64;
                     }
                     System.setProperty("awt.useSystemAAFontSettings", "on");
-                    SettingsWindow.renderScreenshot(new File(args[1]),
-                            HelperSettings.load());
+                    if (args.length >= 4) {
+                        int width = Integer.parseInt(args[2]);
+                        int height = Integer.parseInt(args[3]);
+                        SettingsWindow.renderScreenshot(new File(args[1]),
+                                HelperSettings.load(), width, height);
+                    } else {
+                        SettingsWindow.renderScreenshot(new File(args[1]),
+                                HelperSettings.load());
+                    }
                     return 0;
                 case "--version":
                     System.out.println(BuildInfo.version());

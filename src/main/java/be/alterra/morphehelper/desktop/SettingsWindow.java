@@ -26,6 +26,8 @@ import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
 import java.awt.RenderingHints;
@@ -59,6 +61,7 @@ final class SettingsWindow {
     private static final int WINDOW_HEIGHT = 760;
 
     private final HelperSettings settings;
+    private final boolean redactDataPath;
     private final JPanel root;
     private final JPanel sourceList;
     private final JLabel cacheStats;
@@ -68,8 +71,9 @@ final class SettingsWindow {
     private Image appIcon;
     private boolean registered;
 
-    private SettingsWindow(HelperSettings settings) {
+    private SettingsWindow(HelperSettings settings, boolean redactDataPath) {
         this.settings = settings;
+        this.redactDataPath = redactDataPath;
         this.registered = Registration.registrationFile().isFile();
         this.appIcon = loadImage();
         this.cacheStats = new JLabel();
@@ -80,7 +84,7 @@ final class SettingsWindow {
         root.setPreferredSize(new Dimension(WINDOW_WIDTH, WINDOW_HEIGHT));
         root.add(buildHeader(), BorderLayout.NORTH);
 
-        JPanel content = new JPanel(new BorderLayout(18, 0));
+        JPanel content = new JPanel(new GridBagLayout());
         content.setOpaque(false);
         content.setBorder(BorderFactory.createEmptyBorder(18, 22, 16, 22));
 
@@ -89,22 +93,48 @@ final class SettingsWindow {
         sourceList.setLayout(new BoxLayout(sourceList, BoxLayout.Y_AXIS));
         JPanel sourcesCard = buildSourcesCard();
         sourcesCard.setPreferredSize(new Dimension(566, 520));
-        content.add(sourcesCard, BorderLayout.WEST);
+        GridBagConstraints leftConstraints = new GridBagConstraints();
+        leftConstraints.gridx = 0;
+        leftConstraints.gridy = 0;
+        leftConstraints.weightx = 0.6;
+        leftConstraints.weighty = 1.0;
+        leftConstraints.fill = GridBagConstraints.BOTH;
+        leftConstraints.insets = new Insets(0, 0, 0, 9);
+        content.add(sourcesCard, leftConstraints);
 
         JPanel right = new JPanel();
         right.setOpaque(false);
         right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
-        right.add(buildDownloadsCard());
+        JPanel downloadsCard = buildDownloadsCard();
+        JPanel cacheCard = buildCacheCard();
+        JPanel actionsCard = buildActionsCard();
+        lockCardHeight(downloadsCard);
+        lockCardHeight(cacheCard);
+        lockCardHeight(actionsCard);
+        right.add(downloadsCard);
         right.add(Box.createVerticalStrut(14));
-        right.add(buildCacheCard());
+        right.add(cacheCard);
         right.add(Box.createVerticalStrut(14));
-        right.add(buildActionsCard());
-        content.add(right, BorderLayout.CENTER);
+        right.add(actionsCard);
+        right.add(Box.createVerticalGlue());
+        GridBagConstraints rightConstraints = new GridBagConstraints();
+        rightConstraints.gridx = 1;
+        rightConstraints.gridy = 0;
+        rightConstraints.weightx = 0.4;
+        rightConstraints.weighty = 1.0;
+        rightConstraints.fill = GridBagConstraints.BOTH;
+        rightConstraints.insets = new Insets(0, 9, 0, 0);
+        content.add(right, rightConstraints);
         root.add(content, BorderLayout.CENTER);
         root.add(buildFooter(), BorderLayout.SOUTH);
 
         rebuildSources();
         refreshDynamicLabels();
+    }
+
+    private static void lockCardHeight(JPanel card) {
+        Dimension preferred = card.getPreferredSize();
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, preferred.height));
     }
 
     static void open(HelperSettings settings) {
@@ -117,12 +147,13 @@ final class SettingsWindow {
             return;
         }
         SwingUtilities.invokeLater(() -> {
-            SettingsWindow window = new SettingsWindow(settings);
+            SettingsWindow window = new SettingsWindow(settings, false);
             JFrame frame = new JFrame("Morphe Download Helper Desktop");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setContentPane(window.root);
+            frame.setResizable(true);
             frame.pack();
-            frame.setMinimumSize(new Dimension(960, 680));
+            frame.setMinimumSize(new Dimension(1000, 720));
             frame.setLocationRelativeTo(null);
             if (window.appIcon != null) {
                 frame.setIconImage(window.appIcon);
@@ -132,11 +163,16 @@ final class SettingsWindow {
     }
 
     static void renderScreenshot(File target, HelperSettings settings) throws IOException {
-        SettingsWindow window = new SettingsWindow(settings);
-        window.root.setSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+        renderScreenshot(target, settings, WINDOW_WIDTH, WINDOW_HEIGHT);
+    }
+
+    static void renderScreenshot(File target, HelperSettings settings,
+                                 int width, int height) throws IOException {
+        SettingsWindow window = new SettingsWindow(settings, true);
+        window.root.setSize(width, height);
         layoutRecursively(window.root);
         layoutRecursively(window.root);
-        BufferedImage image = new BufferedImage(WINDOW_WIDTH, WINDOW_HEIGHT,
+        BufferedImage image = new BufferedImage(width, height,
                 BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
@@ -472,12 +508,26 @@ final class SettingsWindow {
                 + Registration.ID + "  ·  Unofficial community helper");
         left.setForeground(new Color(0x7E93B4));
         left.setFont(font(Font.PLAIN, 11));
-        JLabel right = new JLabel("Data: " + HelperPaths.dataDir().getAbsolutePath());
+        JLabel right = new JLabel("Data: " + dataPathText());
         right.setForeground(new Color(0x7E93B4));
         right.setFont(font(Font.PLAIN, 11));
         footer.add(left, BorderLayout.WEST);
         footer.add(right, BorderLayout.EAST);
         return footer;
+    }
+
+    private String dataPathText() {
+        if (!redactDataPath) {
+            return HelperPaths.dataDir().getAbsolutePath();
+        }
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (os.contains("win")) {
+            return "%APPDATA%\\MorpheDownloadHelperDesktop";
+        }
+        if (os.contains("mac")) {
+            return "~/Library/Application Support/MorpheDownloadHelperDesktop";
+        }
+        return "$XDG_CONFIG_HOME/morphe-download-helper-desktop";
     }
 
     private RoundedPanel card(String titleText, String subtitleText) {
