@@ -2,9 +2,11 @@
 
 <img src="https://raw.githubusercontent.com/GeneralZyonix/morphe-download-helper-desktop/main/docs/icon.png" width="110" alt="Morphe Download Helper Desktop icon">
 
-# 🚀 Morphe Download Helper Desktop v0.2.0
+# 🚀 Morphe Download Helper Desktop v0.2.1
 
-**First public release — find it, verify it, hand it to Morphe Desktop.**
+**Restored Patch Pass logo • developer credit • community links**
+
+**Developed by [GeneralZyonix](https://github.com/GeneralZyonix)**
 
 [![Java](https://img.shields.io/badge/Java-17%2B-orange?style=flat-square)](https://adoptium.net/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4f46e5?style=flat-square)](#-downloads)
@@ -18,17 +20,34 @@
 
 ![Morphe Download Helper Desktop window](https://raw.githubusercontent.com/GeneralZyonix/morphe-download-helper-desktop/main/docs/app-window.png)
 
-## ✨ Highlights
+## ✨ What's new in v0.2.1
 
-- 🎨 **Modern tabbed desktop UI** — Home, Sources, Downloads, and Settings, with high-DPI rendering, a clean vector-style transparent logo, crisp LCD-antialiased text, smoother rounded borders, readable tabs, scrollable source list, and responsive layouts with no right-side clipping.
-- 💾 **Auto-save everywhere** — every toggle, chip, text edit, and folder choice saves automatically. No Save settings button.
-- 📁 **Install folder picker** — choose a custom install location in Settings → Installation or when installing/updating the app.
-- ⚡ **APKCube fixed end-to-end** — desktop browser flow removes Turnstile error `600010`, handles the verification hold with realistic pointer movement, waits for Turnstile, and clicks the final **APKS downloaden** bundle button. Verified live with a fresh browser profile in ~14 seconds.
-- ⏩ **Lazy browser fallback** — Chrome/Edge opens only when the current source actually needs verification, not after every later source.
-- 🔗 **Manual redirect links fixed** — extensionless/redirecting URLs such as `https://telegram.org/dl/android/apk` are downloaded directly and validated; unsupported-host and misleading browser-verification errors are gone.
-- 🛡️ **Detailed, share-safe logs** — dark log viewer with Copy/Save/Clear; tokens, keys, home paths, and cookies are redacted automatically.
+- 🖼️ **Original Patch Pass logo restored, matching the mobile app** — rebuilt from the official 1024×1024 artwork with cleaned transparent corners, a 128×128 pre-rendered header logo, and multi-size transparent `icon.ico` frames using high-quality area-averaged downscaling. Header, window, taskbar, desktop shortcut, and docs now use the same logo as Android.
+- 👤 **Developer credit** — Home now shows clickable **Developed by GeneralZyonix**, and **Settings → About & links** shows the GeneralZyonix avatar from the mobile app, the role **Developer of Morphe Download Helper**, and community links.
+- 🔗 **Community links in the app** — buttons for **Desktop GitHub**, **Reddit**, and **Android GitHub**, localized in English, Nederlands, Deutsch, Français, and Español.
+- ⚙️ **Crisper packaged launchers** — the Windows, macOS, and Linux launchers in the release package now pass the same LCD text/UI-scaling JVM flags used by installer-generated launchers.
+- ✅ **Validation** — 78 unit tests passing and CI green; all core protocol/source validation from v0.2.0 carries forward.
 
-## 📦 Supported sources
+## 🔗 Community & links
+
+| Link | Description |
+| --- | --- |
+| 👤 [GeneralZyonix on GitHub](https://github.com/GeneralZyonix) | Developer profile |
+| 💻 [Desktop GitHub](https://github.com/GeneralZyonix/morphe-download-helper-desktop) | This desktop helper's source, issues, and releases |
+| 🤖 [Android GitHub](https://github.com/GeneralZyonix/morphe-download-helper) | The companion Android helper |
+| 💬 [Reddit post](https://www.reddit.com/r/MorpheApp/comments/1xjmnf3/i_made_an_helper_that_fetches_the_right_apk_for/) | Announcement and community discussion on r/MorpheApp |
+
+## 📦 Downloads
+
+| Asset | Description |
+| --- | --- |
+| `MorpheDownloadHelperDesktop-v0.2.1-package.zip` | JAR + Windows/macOS/Linux launchers + README + CHANGELOG + LICENSE |
+| `MorpheDownloadHelperDesktop-v0.2.1.jar` | Standalone helper JAR (Java 17+) |
+| `SHA256SUMS.txt` | SHA-256 checksums for both downloads |
+
+**Quick start:** download the package, extract it, and launch the launcher for your platform (`.bat` on Windows, `.command` on macOS, `.sh` on Linux). Open the helper window, click **Register helper**, then trust the helper in Morphe Desktop → **Settings → System → APK download helpers**. Need the previous first release? It remains available at [v0.2.0](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/tag/v0.2.0).
+
+## 🖥️ Supported sources
 
 | Source | Status | Notes |
 | --- | :---: | --- |
@@ -43,26 +62,6 @@
 | F-Droid | ✅ Supported | Official package API |
 | GitHub / GitLab / Gitea releases | ✅ Supported | Release assets; optional GitHub token and pinned repos |
 
-## 🖥️ Included
-
-- 🏠 **Home quick actions:** Install app, Check for updates, Inspect APK, View log, Source status, Desktop shortcut, Open data folder, Back up / Import / Reset settings
-- 🔎 **APK inspector:** package, version, versionCode, minSdk, MD5/SHA-1/SHA-256, signer certificate SHA-256, algorithm, validity
-- 🛡️ **VirusTotal opt-in:** SHA-256 lookup and optional 32 MB upload, never blocks a download
-- 🎨 **Themes:** Dark, AMOLED, Light, System; 13 accent presets and custom colour
-- 🌍 **Languages:** System, English, Nederlands, Deutsch, Français, Español
-- 🧰 **Installer & updater:** side-by-side JAR install, cross-platform launchers, desktop shortcut, GitHub release check with SHA-256 verification
-- ⬇️ **Downloads:** multi-connection HTTP Range downloads, validated cache, browser verification toggle
-
-## 📥 Downloads
-
-| Asset | Description |
-| --- | --- |
-| `MorpheDownloadHelperDesktop-v0.2.0-package.zip` | JAR + Windows/macOS/Linux launchers + README + CHANGELOG + LICENSE |
-| `MorpheDownloadHelperDesktop-v0.2.0.jar` | Standalone helper JAR (Java 17+) |
-| `SHA256SUMS.txt` | SHA-256 checksums for both downloads |
-
-**Quick start:** download the package, extract it, and launch the launcher for your platform (`.bat` on Windows, `.command` on macOS, `.sh` on Linux). Open the helper window, click **Register helper**, then trust the helper in Morphe Desktop → **Settings → System → APK download helpers**. See the [README](https://github.com/GeneralZyonix/morphe-download-helper-desktop#-installation) for full instructions.
-
 ## ⚠️ Known limitations
 
 - ⚠️ **Uptodown browser fallback:** the API path is verified, but the browser Turnstile fallback requires manual completion and has not been fully verified with a failing-API app.
@@ -74,11 +73,10 @@
 
 ## 🧪 Validation
 
-- ✅ 76 unit tests passing; CI green.
-- ✅ Live matrix: F-Droid, GitHub (including pinned repos), Morphe resolver, APKMirror, APKPure, APKCube, Aptoide, Appteka, Uptodown API, manual links, and source-order fallthrough.
+- ✅ 78 unit tests passing; CI green.
+- ✅ Live matrix from v0.2.0: F-Droid, GitHub (including pinned repos), Morphe resolver, APKMirror, APKPure, APKCube, Aptoide, Appteka, Uptodown API, manual links, and source-order fallthrough.
 - ✅ Real Morphe Desktop PR #507 UI smoke test: Reddit `2026.40.0` delivered (142,168,062-byte XAPK from `d.apkpure.com`), UI showed **Downloaded by Morphe Download Helper Desktop · d.apkpure.com** and enabled **Patch**.
 - ✅ Installer live-verified with launchers, registration, and Windows shortcut; updater verified with a mock release and SHA-256 checks.
-- ✅ APKPure/direct challenge fallback now fails fast instead of stalling on browser navigation.
 
 See [docs/TEST_REPORT.md](https://github.com/GeneralZyonix/morphe-download-helper-desktop/blob/main/docs/TEST_REPORT.md) and [CHANGELOG.md](https://github.com/GeneralZyonix/morphe-download-helper-desktop/blob/main/CHANGELOG.md) for details.
 

@@ -33,5 +33,5 @@ if not defined JAVA_EXE (
     exit /b 1
 )
 
-start "" "%JAVA_EXE%" -jar "%JAR%" %*
+start "" "%JAVA_EXE%" -Dawt.useSystemAAFontSettings=lcd -Dswing.aatext=true -Dsun.java2d.uiScale.enabled=true -jar "%JAR%" %*
 exit /b 0

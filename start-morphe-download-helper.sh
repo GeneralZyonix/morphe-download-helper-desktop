@@ -15,4 +15,4 @@ if ! command -v java >/dev/null 2>&1; then
     exit 1
 fi
 
-exec java -jar "$JAR" "$@"
+exec java -Dawt.useSystemAAFontSettings=lcd -Dswing.aatext=true -Dsun.java2d.uiScale.enabled=true -jar "$JAR" "$@"

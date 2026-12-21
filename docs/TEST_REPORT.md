@@ -1,7 +1,11 @@
 # Desktop helper validation report
 
 Date: 2026-12-21
-Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus 78 unit tests).
+Build under test: `MorpheDownloadHelperDesktop-v0.2.1.jar` (plus 78 unit tests).
+The source matrix and real Morphe retest below were performed on the `0.2.0`
+build; `0.2.1` changes are limited to the restored Patch Pass logo, developer
+credit/community links, packaged launcher JVM flags, and version metadata
+(78 unit tests passing; UI screenshots re-rendered with the restored logo).
 An earlier `0.1.0` code snapshot produced the original source matrix; the
 version bump changed release metadata and the added features below were
 validated on the same code base.
@@ -132,8 +136,8 @@ Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
   placeholders (including the new tab/home/settings/install-location keys).
 - Rendered screenshots verified English and Dutch layouts; wrapped labels avoid
   clipping in both languages.
-- Version bumped to `0.2.0` and tagged for the first public release on
-2026-12-21.
+- Version bumped to `0.2.1` (with `0.2.0` kept as the first public release) and
+  tagged for the `0.2.1` release on 2026-12-21.
 
 ## Real Morphe Desktop PR #507 retest
 

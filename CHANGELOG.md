@@ -1,16 +1,17 @@
 # Changelog
 
 All notable changes to **Morphe Download Helper Desktop** are documented here.
-Version `0.2.0` is the first public release.
+Version `0.2.1` is the latest public release; `0.2.0` was the first public
+release.
 
-## [Unreleased]
+## [0.2.1] - 2026-12-21
 
 ### Added
 
-- **Developer credit & community links** — Home now shows **Developed by
+- **Developer credit & community links** - Home now shows **Developed by
   GeneralZyonix** (clickable to GitHub), and Settings has an **About & links**
-  card with the developer avatar, developer role, and buttons opening the
-  desktop GitHub, Reddit post, and Android GitHub repository.
+  card with the developer avatar from the mobile app, developer role, and
+  buttons opening the desktop GitHub, Reddit post, and Android GitHub repository.
 
 ### Changed
 
@@ -19,6 +20,13 @@ Version `0.2.0` is the first public release.
   `icon.png` (1024×1024), `header-icon.png` (128×128, pre-rendered for crisp
   display), and multi-size transparent `icon.ico` frames with high-quality
   area-averaged downscaling.
+- Updated README and docs with the **Developed by GeneralZyonix** credit and
+  community links.
+
+### Fixed
+
+- Packaged Windows/macOS/Linux launchers now pass the same crisp text/UI-scaling
+  JVM flags used by the installer-generated launchers.
 
 ## [0.2.0] - 2026-12-21
 
