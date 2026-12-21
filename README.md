@@ -90,13 +90,16 @@ in `settings.json` under the helper's per-user data folder:
   counts, last duration, last error, and a Reset stats button.
 - **Extra settings → View log…** — detailed rolling helper log viewer with
   **Copy**, **Save...**, and **Clear** (also written to `logs/helper.log` under
-  the data folder). Each request logs the helper/Java/OS environment, complete
+  the data folder). The dialog itself summarizes what is recorded and shows a
+  privacy notice; Copy and Save report that they are copying/saving the
+  sanitized log. Each request logs the helper/Java/OS environment, complete
   request fields, settings snapshot, source order and attempts with durations,
   HTTP statuses/content types/timings, browser steps/challenge state/download
   events, cache decisions, validation metadata (package/version/versionCode/
   minSdk/size) and delivered SHA-256. User home paths, URL tokens/keys/
-  signatures, and Authorization/Cookie headers are redacted automatically so
-  logs are safer to share with issue reports.
+  signatures, and Authorization/Cookie values are redacted automatically before
+  the log is written, so copied/saved logs are safer to share with issue
+  reports.
 - **Extra settings → Back up settings… / Import settings… / Reset settings…** —
   JSON settings backup, restore with confirmation, and full settings reset.
 - **Extra settings → Create desktop shortcut…** — asks for confirmation first, then

@@ -548,15 +548,42 @@ final class SettingsWindow {
                 palette.border, 16, true);
         card.setLayout(new BorderLayout());
         card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        JPanel header = new JPanel();
+        header.setOpaque(false);
+        header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
+        header.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
         JLabel title = new JLabel("Helper log");
         title.setForeground(palette.text);
         title.setFont(font(Font.BOLD, 16));
-        title.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
-        card.add(title, BorderLayout.NORTH);
+        JLabel recordsLabel = new JLabel("What this log records");
+        recordsLabel.setForeground(palette.accentText);
+        recordsLabel.setFont(font(Font.BOLD, 11));
+        recordsLabel.setBorder(BorderFactory.createEmptyBorder(6, 0, 2, 0));
+        JLabel recordsText = new JLabel("<html><body style='width: 690px'>"
+                + "Helper and Java/OS environment, complete request fields, settings "
+                + "snapshot, source order and attempts with timings, HTTP status/types/"
+                + "durations, downloads and segments, browser steps/challenge state, "
+                + "cache decisions, validation package/version/build/minSdk/size and "
+                + "SHA-256, plus errors and stack details.</body></html>");
+        recordsText.setForeground(palette.muted);
+        recordsText.setFont(font(Font.PLAIN, 11));
+        JLabel privacyLabel = new JLabel("<html><body style='width: 690px'>"
+                + "<b>Privacy:</b> user paths, URL tokens/keys/signatures, and "
+                + "Authorization/Cookie values are sanitized automatically before the "
+                + "log is written. Copy and Save use this sanitized log, so it is safe "
+                + "to share for issue reports.</body></html>");
+        privacyLabel.setForeground(palette.green);
+        privacyLabel.setFont(font(Font.PLAIN, 11));
+        privacyLabel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+        header.add(title);
+        header.add(recordsLabel);
+        header.add(recordsText);
+        header.add(privacyLabel);
+        card.add(header, BorderLayout.NORTH);
         JTextArea area = themedTextArea();
         area.setEditable(false);
         JScrollPane scroll = new JScrollPane(area);
-        scroll.setPreferredSize(new Dimension(720, 420));
+        scroll.setPreferredSize(new Dimension(740, 360));
         scroll.setBorder(BorderFactory.createLineBorder(palette.border));
         scroll.getViewport().setBackground(palette.cardTop);
         card.add(scroll, BorderLayout.CENTER);
@@ -583,10 +610,16 @@ final class SettingsWindow {
         actionButtons.setOpaque(false);
         RoundButton copy = new RoundButton("Copy", palette.row, palette.text, 10, palette);
         copy.setPreferredSize(new Dimension(76, 30));
-        copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard()
-                .setContents(new StringSelection(area.getText()), null));
+        copy.setToolTipText("Copy the sanitized log for sharing");
+        copy.addActionListener(e -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new StringSelection(area.getText()), null);
+            savedLabel.setText("Copied sanitized log for sharing");
+            savedLabel.setForeground(palette.green);
+        });
         RoundButton save = new RoundButton("Save...", palette.row, palette.text, 10, palette);
         save.setPreferredSize(new Dimension(80, 30));
+        save.setToolTipText("Save the sanitized log to attach to an issue report");
         save.addActionListener(e -> {
             JFileChooser chooser = new JFileChooser();
             chooser.setDialogTitle("Save helper log");
@@ -602,7 +635,7 @@ final class SettingsWindow {
             }
             try {
                 HelperFiles.writeStringAtomic(target, HelperFiles.readLog());
-                savedLabel.setText("Saved " + target.getName());
+                savedLabel.setText("Saved sanitized log: " + target.getName());
                 savedLabel.setForeground(palette.green);
             } catch (Exception error) {
                 savedLabel.setText("Could not save log");
