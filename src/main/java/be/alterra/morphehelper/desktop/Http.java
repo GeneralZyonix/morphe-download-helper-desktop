@@ -160,6 +160,13 @@ final class Http {
                 || isHost(host, "apkcube.com"))) {
             return browserFetch(url);
         }
+        return plainGetText(url, referer, extraHeaders);
+    }
+
+    private String plainGetText(String url, String referer,
+                                Map<String, String> extraHeaders)
+            throws IOException {
+        String host = hostOf(url);
         Request.Builder builder = new Request.Builder()
                 .url(url)
                 .header("User-Agent", userAgent)
@@ -220,8 +227,9 @@ final class Http {
             HelperFiles.log("Using cached browser HTML for " + url);
             return cached;
         }
+        boolean apkMirror = isHost(hostOf(url), "apkmirror.com");
         HelperFiles.log("Using browser verification for " + url);
-        String html = browser.fetchHtml(url);
+        String html = apkMirror ? browser.fetchHtmlFast(url) : browser.fetchHtml(url);
         java.util.List<Cookie> cookies = browser.cookies();
         HelperFiles.log("Browser returned " + (html == null ? 0 : html.length())
                 + " chars and " + cookies.size() + " cookie(s) for " + url);

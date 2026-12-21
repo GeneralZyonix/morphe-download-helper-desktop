@@ -559,6 +559,70 @@ final class BrowserSession {
         cdp.send("Input.dispatchTouchEvent", end);
     }
 
+    /**
+     * Fetches same-origin HTML with an in-page fetch using the browser's own
+     * cookies, avoiding a full page navigation/render for sites that need the
+     * browser session. Falls back to {@link #fetchHtml(String)} when the page
+     * is not on the same host or the fast fetch is challenged.
+     */
+    synchronized String fetchHtmlFast(String url) throws IOException {
+        open();
+        String current;
+        try {
+            current = evaluateString("location.href");
+        } catch (Exception error) {
+            current = "";
+        }
+        String currentHost = Http.hostOf(current == null ? "" : current);
+        String targetHost = Http.hostOf(url);
+        if (currentHost.isEmpty() || targetHost.isEmpty()
+                || !currentHost.equalsIgnoreCase(targetHost)
+                || url.contains("/download/?key=")
+                || url.contains("/download.php")) {
+            return fetchHtml(url);
+        }
+        long started = System.currentTimeMillis();
+        try {
+            String script = "(async function(){try{"
+                    + "var r=await fetch(" + JSONObject.quote(url) + ",{"
+                    + "credentials:'include',"
+                    + "headers:{'Accept':'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'}"
+                    + "});"
+                    + "var t=await r.text();"
+                    + "return JSON.stringify({status:r.status,finalUrl:r.url,text:t});"
+                    + "}catch(e){return JSON.stringify({error:String(e)});}})()";
+            JSONObject params = new JSONObject();
+            params.put("expression", script);
+            params.put("returnByValue", true);
+            params.put("awaitPromise", true);
+            JSONObject response = cdp.send("Runtime.evaluate", params);
+            if (!response.has("exceptionDetails")) {
+                JSONObject remote = response.optJSONObject("result");
+                String value = remote == null ? null : remote.optString("value", null);
+                if (value != null && !value.isEmpty()) {
+                    JSONObject json = new JSONObject(value);
+                    int status = json.optInt("status", 0);
+                    String text = json.optString("text", "");
+                    String error = json.optString("error", "");
+                    if (error.isEmpty() && status >= 200 && status < 300
+                            && text != null && !text.isEmpty()
+                            && !looksBlockedHtml(text)) {
+                        HelperFiles.log("Browser fast-fetched " + url + " ("
+                                + text.length() + " chars, HTTP " + status + ", "
+                                + (System.currentTimeMillis() - started) + " ms)");
+                        return text;
+                    }
+                    HelperFiles.log("Browser fast fetch unusable for " + url
+                            + " (status=" + status + " chars=" + text.length()
+                            + (error.isEmpty() ? "" : " error=" + error) + "); using full navigation");
+                }
+            }
+        } catch (Exception error) {
+            HelperFiles.log("Browser fast fetch failed; using full navigation", error);
+        }
+        return fetchHtml(url);
+    }
+
     /** Loads a URL in the browser window and returns the resolved DOM HTML. */
     synchronized String fetchHtml(String url) throws IOException {
         open();

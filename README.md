@@ -83,6 +83,8 @@ in `settings.json` under the helper's per-user data folder:
   falls back to a single resumable stream.
 - **Browser verification** — controls whether Chrome/Edge may open for
   Cloudflare challenges.
+- **Extra settings  General settings.** is also available from the main action
+  bar; it contains the VirusTotal opt-in and localization options.
 - **General settings** (main action bar) - opens app-wide options, including
   the opt-in **VirusTotal checks** setting. VirusTotal is off by default; when
   enabled with a free API key, the helper looks up the delivered file's
@@ -113,8 +115,17 @@ in `settings.json` under the helper's per-user data folder:
   creates a clickable launcher on the current user's Desktop (`.lnk` on
   Windows, `.command` on macOS, `.desktop` entry on Linux). It is available
   once the helper is registered. **Extra settings** also contains **Open data folder**.
-  The main action bar only keeps **Save settings**, **Register helper**, and
-  **Extra settings**.
+  The main action bar only keeps **Save settings**, **General settings**,
+  **Register helper**, and **Extra settings**.
+- **Extra settings  Install app.** - installs the helper jar and platform
+  launchers into a per-user application folder, updates the Morphe registration
+  to point at the installed copy, and optionally creates a desktop shortcut.
+  Installed updates are placed side by side and picked up by the launchers on
+  the next launch.
+- **Extra settings  Check for updates.** - checks the public GitHub releases
+  feed, compares versions, downloads the release jar, verifies its SHA-256
+  against `SHA256SUMS.txt`, and installs it into the per-user application
+  folder. No release is published automatically.
 
 Extra settings also handles the Uptodown Turnstile page: Uptodown's API is
 tried first, then the visible browser opens its download page so the user can
