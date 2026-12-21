@@ -89,6 +89,7 @@ final class SettingsWindow {
     private NavTab registerButton;
     private Image appIcon;
     private Image headerIcon;
+    private Image developerAvatar;
     private boolean registered;
     private String selectedTab = "home";
 
@@ -110,6 +111,7 @@ final class SettingsWindow {
         if (this.headerIcon == null) {
             this.headerIcon = this.appIcon;
         }
+        this.developerAvatar = loadImage("/developer.png");
         this.cacheStats = new JLabel();
         this.cacheAgeValue = new JLabel();
         this.cacheSizeValue = new JLabel();
@@ -398,12 +400,26 @@ final class SettingsWindow {
             heroActions.add(registerButton);
             heroText.add(heroActions);
         }
+        JPanel heroMeta = new JPanel(new BorderLayout(12, 0));
+        heroMeta.setOpaque(false);
+        heroMeta.setAlignmentX(Component.LEFT_ALIGNMENT);
+        heroMeta.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
         JLabel protocol = new JLabel(Messages.t("footer.protocol", Registration.ID));
         protocol.setForeground(palette.footer);
         protocol.setFont(font(Font.PLAIN, 11));
-        protocol.setAlignmentX(Component.LEFT_ALIGNMENT);
-        protocol.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
-        heroText.add(protocol);
+        heroMeta.add(protocol, BorderLayout.CENTER);
+        JPanel developerCredit = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        developerCredit.setOpaque(false);
+        JLabel developedBy = new JLabel(Messages.t("about.developer"));
+        developedBy.setForeground(palette.footer);
+        developedBy.setFont(font(Font.PLAIN, 11));
+        developerCredit.add(developedBy);
+        LinkText developerName = new LinkText("GeneralZyonix", palette, 11f,
+                () -> openUrl(DeveloperLinks.DEVELOPER_GITHUB));
+        developerName.setToolTipText(Messages.t("about.openProfile"));
+        developerCredit.add(developerName);
+        heroMeta.add(developerCredit, BorderLayout.EAST);
+        heroText.add(heroMeta);
         hero.add(heroText, BorderLayout.CENTER);
         gc.gridy = 0;
         content.add(hero, gc);
@@ -928,6 +944,50 @@ final class SettingsWindow {
         gc.gridy = row++;
         content.add(install, gc);
 
+        RoundedPanel about = card(Messages.t("settings.about.title"),
+                Messages.t("settings.about.desc"));
+        JPanel aboutBody = cardBody(about);
+        JPanel developerRow = new JPanel(new BorderLayout(12, 0));
+        developerRow.setOpaque(false);
+        AvatarButton avatar = new AvatarButton(developerAvatar, palette, 52,
+                () -> openUrl(DeveloperLinks.DEVELOPER_GITHUB));
+        avatar.setToolTipText(Messages.t("about.openProfile"));
+        developerRow.add(avatar, BorderLayout.WEST);
+        JPanel developerText = new JPanel();
+        developerText.setOpaque(false);
+        developerText.setLayout(new BoxLayout(developerText, BoxLayout.Y_AXIS));
+        JPanel creditLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        creditLine.setOpaque(false);
+        creditLine.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel developedBy = new JLabel(Messages.t("about.developer"));
+        developedBy.setForeground(palette.muted);
+        developedBy.setFont(font(Font.PLAIN, 13));
+        creditLine.add(developedBy);
+        LinkText developerName = new LinkText("GeneralZyonix", palette, 13f,
+                () -> openUrl(DeveloperLinks.DEVELOPER_GITHUB));
+        developerName.setToolTipText(Messages.t("about.openProfile"));
+        creditLine.add(developerName);
+        developerText.add(creditLine);
+        JLabel developerRole = new JLabel(Messages.t("about.developerRole"));
+        developerRole.setForeground(palette.muted);
+        developerRole.setFont(font(Font.PLAIN, 11.5f));
+        developerRole.setAlignmentX(Component.LEFT_ALIGNMENT);
+        developerText.add(developerRole);
+        developerRow.add(developerText, BorderLayout.CENTER);
+        aboutBody.add(developerRow);
+        aboutBody.add(Box.createVerticalStrut(12));
+        JPanel aboutLinks = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        aboutLinks.setOpaque(false);
+        aboutLinks.add(linkButton(Messages.t("settings.about.desktop"),
+                DeveloperLinks.DESKTOP_GITHUB));
+        aboutLinks.add(linkButton(Messages.t("settings.about.reddit"),
+                DeveloperLinks.REDDIT));
+        aboutLinks.add(linkButton(Messages.t("settings.about.android"),
+                DeveloperLinks.ANDROID_GITHUB));
+        aboutBody.add(aboutLinks);
+        gc.gridy = row++;
+        content.add(about, gc);
+
         gc.gridy = row;
         gc.weighty = 1;
         gc.fill = GridBagConstraints.BOTH;
@@ -1301,6 +1361,30 @@ final class SettingsWindow {
             } else if (child instanceof Container) {
                 enableChildren((Container) child, enabled);
             }
+        }
+    }
+
+    private RoundButton linkButton(String label, String url) {
+        String text = label + " \u203a";
+        RoundButton button = new RoundButton(text, palette.row,
+                palette.accentText, 10, palette);
+        button.setPreferredSize(new Dimension(
+                buttonWidth(text, 96, 36), 30));
+        button.addActionListener(e -> openUrl(url));
+        return button;
+    }
+
+    private void openUrl(String url) {
+        try {
+            if (Desktop.isDesktopSupported()
+                    && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                Desktop.getDesktop().browse(new java.net.URI(url));
+            } else {
+                setFooterStatus(Messages.t("status.linkFailed"), palette.red);
+            }
+        } catch (Exception error) {
+            HelperFiles.log("Could not open link " + url, error);
+            setFooterStatus(Messages.t("status.linkFailed"), palette.red);
         }
     }
 
@@ -2307,6 +2391,118 @@ final class SettingsWindow {
             int baseline = (getHeight() - g2.getFontMetrics().getHeight()) / 2
                     + g2.getFontMetrics().getAscent();
             g2.drawString(getText(), (getWidth() - width) / 2, baseline);
+            g2.dispose();
+        }
+    }
+
+    private static final class LinkText extends JButton {
+        private final ThemePalette palette;
+        private boolean hover;
+
+        LinkText(String text, ThemePalette palette, float size, Runnable action) {
+            super(text);
+            this.palette = palette;
+            setFont(font(Font.BOLD, size));
+            setForeground(palette.accentText);
+            setBorderPainted(false);
+            setContentAreaFilled(false);
+            setFocusPainted(false);
+            setOpaque(false);
+            setMargin(new Insets(0, 0, 0, 0));
+            setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addActionListener(e -> action.run());
+            addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseEntered(java.awt.event.MouseEvent e) {
+                    hover = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(java.awt.event.MouseEvent e) {
+                    hover = false;
+                    repaint();
+                }
+            });
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            java.awt.FontMetrics metrics = getFontMetrics(getFont());
+            return new Dimension(metrics.stringWidth(getText()) + 2,
+                    metrics.getHeight() + 2);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            configureGraphics(g2);
+            g2.setFont(getFont());
+            g2.setColor(hover
+                    ? ThemePalette.mix(palette.accentText, palette.text, 0.45)
+                    : palette.accentText);
+            java.awt.FontMetrics metrics = g2.getFontMetrics();
+            g2.drawString(getText(), 1, metrics.getAscent());
+            int underlineY = Math.min(getHeight() - 1, metrics.getAscent() + 2);
+            g2.fillRect(1, underlineY, metrics.stringWidth(getText()), 1);
+            g2.dispose();
+        }
+    }
+
+    private static final class AvatarButton extends JComponent {
+        private final Image image;
+        private final ThemePalette palette;
+        private final int size;
+        private boolean hover;
+
+        AvatarButton(Image image, ThemePalette palette, int size, Runnable action) {
+            this.image = image;
+            this.palette = palette;
+            this.size = size;
+            setPreferredSize(new Dimension(size, size));
+            setMinimumSize(new Dimension(size, size));
+            setMaximumSize(new Dimension(size, size));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    action.run();
+                }
+
+                @Override
+                public void mouseEntered(java.awt.event.MouseEvent e) {
+                    hover = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(java.awt.event.MouseEvent e) {
+                    hover = false;
+                    repaint();
+                }
+            });
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            configureGraphics(g2);
+            java.awt.Shape clip = new java.awt.geom.Ellipse2D.Float(
+                    0f, 0f, getWidth(), getHeight());
+            g2.setClip(clip);
+            if (image != null) {
+                g2.drawImage(image, 0, 0, getWidth(), getHeight(), null);
+            } else {
+                g2.setColor(palette.primaryStart);
+                g2.fill(clip);
+            }
+            g2.setClip(null);
+            g2.setColor(hover ? palette.accentText : palette.border);
+            g2.setStroke(new BasicStroke(hover ? 2f : 1.2f));
+            g2.draw(new java.awt.geom.Ellipse2D.Float(0.6f, 0.6f,
+                    Math.max(0f, getWidth() - 1.2f),
+                    Math.max(0f, getHeight() - 1.2f)));
             g2.dispose();
         }
     }

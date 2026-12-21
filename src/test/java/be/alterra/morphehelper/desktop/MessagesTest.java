@@ -112,5 +112,7 @@ public class MessagesTest {
         assertEquals("Settings", Messages.t("nav.settings"));
         assertEquals("Installation", Messages.t("settings.install.title"));
         assertEquals("Use default", Messages.t("install.defaultFolder"));
+        assertEquals("Developed by", Messages.t("about.developer"));
+        assertEquals("About & links", Messages.t("settings.about.title"));
     }
 }

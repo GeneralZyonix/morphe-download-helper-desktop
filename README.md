@@ -6,6 +6,8 @@
 
 **Find it. Verify it. Hand it to Morphe Desktop.**
 
+**Developed by [GeneralZyonix](https://github.com/GeneralZyonix)**
+
 [![Version](https://img.shields.io/badge/version-0.2.0-8b5cf6?style=for-the-badge)](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/latest)
 [![Java](https://img.shields.io/badge/Java-17%2B-orange?style=for-the-badge)](https://adoptium.net/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4f46e5?style=for-the-badge)](#-installation)
@@ -166,7 +168,7 @@ Requires JDK 17 or 21 (tested with JDK 21 and the included Gradle 8.9 wrapper):
 ```
 
 The runnable JAR is written to `build/libs/MorpheDownloadHelperDesktop-v0.2.0.jar`.
-The test suite covers 76 tests across request parsing, protocol/registration,
+The test suite covers 77 tests across request parsing, protocol/registration,
 validation, cache, segmented HTTP downloads, sources, manual redirect links,
 localization parity, icon assets, VirusTotal, installer/updater, signature
 inspection, and shortcut creation. See
@@ -174,6 +176,18 @@ inspection, and shortcut creation. See
 [CHANGELOG.md](CHANGELOG.md) for release notes, and
 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md) for keeping shared parsers in sync
 with the Android helper.
+
+## 🔗 Community & links
+
+| Link | Description |
+| --- | --- |
+| 👤 [GeneralZyonix on GitHub](https://github.com/GeneralZyonix) | Developer profile |
+| 💻 [Desktop GitHub](https://github.com/GeneralZyonix/morphe-download-helper-desktop) | This desktop helper's source, issues, and releases |
+| 🤖 [Android GitHub](https://github.com/GeneralZyonix/morphe-download-helper) | The companion Android helper |
+| 💬 [Reddit post](https://www.reddit.com/r/MorpheApp/comments/1xjmnf3/i_made_an_helper_that_fetches_the_right_apk_for/) | Announcement and community discussion on r/MorpheApp |
+
+The app's **Settings → About & links** card and the Home footer also include
+these links, plus the **Developed by GeneralZyonix** credit.
 
 ## 📄 License
 

@@ -1,7 +1,7 @@
 # Desktop helper validation report
 
 Date: 2026-12-21
-Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus 76 unit tests).
+Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus 77 unit tests).
 An earlier `0.1.0` code snapshot produced the original source matrix; the
 version bump changed release metadata and the added features below were
 validated on the same code base.
@@ -74,6 +74,11 @@ Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
   transparent corners: `icon.png` (512×512), `header-icon.png` (128×128), and
   multi-frame `icon.ico` (16/20/24/32/40/48/64/128/256), removing the noisy
   dashed/text details that broke down at header size.
+- Added the developer credit and community links: Home shows **Developed by
+  GeneralZyonix** (clickable), and Settings → **About & links** shows the
+  developer avatar plus buttons for Desktop GitHub, Reddit, and Android GitHub.
+  Links open in the default browser and localized labels exist in all five UI
+  languages; `DeveloperLinksTest` checks the URLs.
 - Added crisp rendering hints (LCD subpixel text AA, fractional metrics, pure
   stroke control, bicubic scaling), switched card/tab/chip borders to smooth
   half-pixel-aligned `RoundRectangle2D` shapes, and added matching JVM

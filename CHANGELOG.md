@@ -3,6 +3,15 @@
 All notable changes to **Morphe Download Helper Desktop** are documented here.
 Version `0.2.0` is the first public release.
 
+## [Unreleased]
+
+### Added
+
+- **Developer credit & community links** — Home now shows **Developed by
+  GeneralZyonix** (clickable to GitHub), and Settings has an **About & links**
+  card with the developer avatar, developer role, and buttons opening the
+  desktop GitHub, Reddit post, and Android GitHub repository.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
