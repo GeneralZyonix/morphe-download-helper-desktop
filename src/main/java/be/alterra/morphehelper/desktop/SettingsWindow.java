@@ -12,6 +12,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -418,6 +419,186 @@ final class SettingsWindow {
 
     private void showAppearanceDialog() {
         new AppearanceDialog(frame, settings, () -> rebuildUi("Appearance updated")).show();
+    }
+
+    private void showGeneralSettingsDialog() {
+        JDialog dialog = new JDialog(frame, "General settings", true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setResizable(false);
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(palette.bgTop);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
+                palette.border, 16, true);
+        card.setLayout(new BorderLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+
+        JPanel body = new JPanel();
+        body.setOpaque(false);
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+
+        JLabel title = new JLabel("General settings");
+        title.setForeground(palette.text);
+        title.setFont(font(Font.BOLD, 17));
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel subtitle = new JLabel("App-wide options. These are opt-in and never block a download.");
+        subtitle.setForeground(palette.muted);
+        subtitle.setFont(font(Font.PLAIN, 11));
+        subtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(title);
+        body.add(Box.createVerticalStrut(3));
+        body.add(subtitle);
+        body.add(Box.createVerticalStrut(12));
+
+        JLabel section = new JLabel("VirusTotal (opt-in)");
+        section.setForeground(palette.accentText);
+        section.setFont(font(Font.BOLD, 12));
+        section.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(section);
+        JLabel explain = new JLabel("<html><body style='width: 470px'>"
+                + "When enabled, the helper checks the delivered file's SHA-256 hash "
+                + "against VirusTotal after a successful download. Only the hash is "
+                + "queried by default; uploading unknown files is a separate option "
+                + "and is limited to the public API size limit (32 MB). You need a "
+                + "free VirusTotal API key. VirusTotal problems never fail a download."
+                + "</body></html>");
+        explain.setForeground(palette.muted);
+        explain.setFont(font(Font.PLAIN, 11));
+        explain.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(explain);
+        body.add(Box.createVerticalStrut(8));
+
+        final ToggleSwitch[] enableToggle = new ToggleSwitch[1];
+        final ToggleSwitch[] uploadToggle = new ToggleSwitch[1];
+        JPanel enableRow = new JPanel(new BorderLayout(10, 0));
+        enableRow.setOpaque(false);
+        enableRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel enableText = new JPanel();
+        enableText.setOpaque(false);
+        enableText.setLayout(new BoxLayout(enableText, BoxLayout.Y_AXIS));
+        JLabel enableTitle = new JLabel("Enable VirusTotal checks");
+        enableTitle.setForeground(palette.text);
+        enableTitle.setFont(font(Font.BOLD, 12));
+        JLabel enableDesc = new JLabel("Off by default. Requires an API key below.");
+        enableDesc.setForeground(palette.muted);
+        enableDesc.setFont(font(Font.PLAIN, 10.5f));
+        enableText.add(enableTitle);
+        enableText.add(Box.createVerticalStrut(1));
+        enableText.add(enableDesc);
+        enableRow.add(enableText, BorderLayout.CENTER);
+        enableToggle[0] = new ToggleSwitch(settings.virusTotalEnabled, palette);
+        enableRow.add(enableToggle[0], BorderLayout.EAST);
+        fixRowHeight(enableRow, 40);
+        body.add(enableRow);
+        body.add(Box.createVerticalStrut(6));
+
+        JPanel keyRow = new JPanel(new BorderLayout(8, 0));
+        keyRow.setOpaque(false);
+        keyRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel keyLabel = new JLabel("API key");
+        keyLabel.setForeground(palette.muted);
+        keyLabel.setFont(font(Font.PLAIN, 12));
+        keyRow.add(keyLabel, BorderLayout.WEST);
+        JPasswordField keyField = new JPasswordField(settings.virusTotalApiKey);
+        keyField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        keyField.setForeground(palette.text);
+        keyField.setCaretColor(palette.text);
+        keyField.setBackground(palette.secondary);
+        keyField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(palette.border),
+                BorderFactory.createEmptyBorder(4, 6, 4, 6)));
+        keyField.setToolTipText("Free API key from virustotal.com; stored only in settings.json");
+        keyRow.add(keyField, BorderLayout.CENTER);
+        fixRowHeight(keyRow, 30);
+        body.add(keyRow);
+        body.add(Box.createVerticalStrut(8));
+
+        JPanel uploadRow = new JPanel(new BorderLayout(10, 0));
+        uploadRow.setOpaque(false);
+        uploadRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel uploadText = new JPanel();
+        uploadText.setOpaque(false);
+        uploadText.setLayout(new BoxLayout(uploadText, BoxLayout.Y_AXIS));
+        JLabel uploadTitle = new JLabel("Upload unknown files for scanning");
+        uploadTitle.setForeground(palette.text);
+        uploadTitle.setFont(font(Font.BOLD, 12));
+        JLabel uploadDesc = new JLabel("If the hash is not on VirusTotal, upload the file (max 32 MB).");
+        uploadDesc.setForeground(palette.muted);
+        uploadDesc.setFont(font(Font.PLAIN, 10.5f));
+        uploadText.add(uploadTitle);
+        uploadText.add(Box.createVerticalStrut(1));
+        uploadText.add(uploadDesc);
+        uploadRow.add(uploadText, BorderLayout.CENTER);
+        uploadToggle[0] = new ToggleSwitch(settings.virusTotalUploadUnknown, palette);
+        uploadRow.add(uploadToggle[0], BorderLayout.EAST);
+        fixRowHeight(uploadRow, 40);
+        body.add(uploadRow);
+        body.add(Box.createVerticalStrut(6));
+
+        JLabel note = new JLabel("Create a free API key at virustotal.com/gui/my-apikey");
+        note.setForeground(palette.footer);
+        note.setFont(font(Font.PLAIN, 11));
+        note.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(note);
+        body.add(Box.createVerticalStrut(4));
+        JLabel storageNote = new JLabel("The API key is stored locally in settings.json and is never logged.");
+        storageNote.setForeground(palette.footer);
+        storageNote.setFont(font(Font.PLAIN, 11));
+        storageNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(storageNote);
+
+        card.add(body, BorderLayout.CENTER);
+
+        JPanel buttons = new JPanel(new BorderLayout());
+        buttons.setOpaque(false);
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        JLabel dialogStatus = new JLabel(" ");
+        dialogStatus.setForeground(palette.muted);
+        dialogStatus.setFont(font(Font.PLAIN, 11));
+        buttons.add(dialogStatus, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        actions.setOpaque(false);
+        RoundButton save = new RoundButton("Save", palette.primaryStart,
+                ThemePalette.contrastText(palette.primaryStart), 10, palette);
+        save.setPreferredSize(new Dimension(84, 30));
+        save.addActionListener(e -> {
+            settings.virusTotalEnabled = enableToggle[0].isSelected();
+            settings.virusTotalApiKey = new String(keyField.getPassword()).trim();
+            settings.virusTotalUploadUnknown = uploadToggle[0].isSelected();
+            try {
+                settings.save();
+                boolean missingKey = settings.virusTotalEnabled
+                        && !settings.hasVirusTotalKey();
+                String message = missingKey
+                        ? "Saved; add a VirusTotal API key to use VirusTotal"
+                        : "General settings saved";
+                dialogStatus.setText(message);
+                dialogStatus.setForeground(missingKey ? palette.warnTitle : palette.green);
+                if (statusLabel != null) {
+                    statusLabel.setText(message);
+                    statusLabel.setForeground(missingKey ? palette.warnTitle : palette.green);
+                }
+                if (!missingKey) {
+                    dialog.dispose();
+                }
+            } catch (IOException error) {
+                dialogStatus.setText("Could not save settings");
+                dialogStatus.setForeground(palette.red);
+            }
+        });
+        actions.add(save);
+        RoundButton close = new RoundButton("Close", palette.row, palette.text, 10, palette);
+        close.setPreferredSize(new Dimension(84, 30));
+        close.addActionListener(e -> dialog.dispose());
+        actions.add(close);
+        buttons.add(actions, BorderLayout.EAST);
+        card.add(buttons, BorderLayout.SOUTH);
+
+        root.add(card, BorderLayout.CENTER);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
     }
 
     private void showShortcutConfirmation() {
@@ -954,6 +1135,13 @@ final class SettingsWindow {
         });
         buttons.add(save);
 
+        RoundButton general = new RoundButton("General settings", palette.row,
+                palette.text, 10, palette);
+        general.setPreferredSize(new Dimension(122, 30));
+        general.setToolTipText("VirusTotal opt-in and general app options");
+        general.addActionListener(e -> showGeneralSettingsDialog());
+        buttons.add(general);
+
         registerButton = new RoundButton("Register helper",
                 registered ? palette.row : palette.green,
                 registered ? palette.text : contrastText(palette.green), 10, palette);
@@ -980,6 +1168,7 @@ final class SettingsWindow {
         buttons.add(more);
 
         gatedControls.add(save);
+        gatedControls.add(general);
         gatedControls.add(more);
         bar.add(buttons, BorderLayout.EAST);
         return bar;

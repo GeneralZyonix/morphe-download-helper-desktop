@@ -46,6 +46,11 @@ public class HelperSettingsTest {
         assertEquals(ThemePalette.MODE_SYSTEM, settings.themeMode);
         assertEquals(ThemePalette.ACCENT_AURORA, settings.themeAccent);
         assertTrue(settings.themeTintSurfaces);
+        assertFalse(settings.virusTotalEnabled);
+        assertEquals("", settings.virusTotalApiKey);
+        assertFalse(settings.virusTotalUploadUnknown);
+        assertEquals("system", settings.uiLanguage);
+        assertFalse(settings.hasVirusTotalKey());
     }
 
     @Test
@@ -63,6 +68,10 @@ public class HelperSettingsTest {
         settings.themeAccent = ThemePalette.ACCENT_MINT;
         settings.themeSchemeHex = "#12ab34";
         settings.themeTintSurfaces = false;
+        settings.virusTotalEnabled = true;
+        settings.virusTotalApiKey = " key-123 ";
+        settings.virusTotalUploadUnknown = true;
+        settings.uiLanguage = "nl";
         settings.save();
 
         HelperSettings loaded = HelperSettings.load();
@@ -81,6 +90,22 @@ public class HelperSettingsTest {
         assertEquals(ThemePalette.ACCENT_MINT, loaded.themeAccent);
         assertEquals("#12AB34", loaded.themeSchemeHex);
         assertFalse(loaded.themeTintSurfaces);
+        assertTrue(loaded.virusTotalEnabled);
+        assertEquals("key-123", loaded.virusTotalApiKey);
+        assertTrue(loaded.virusTotalUploadUnknown);
+        assertEquals("nl", loaded.uiLanguage);
+        assertTrue(loaded.virusTotalActive());
+    }
+
+    @Test
+    public void normalizesLanguageAndVirusTotalInactiveWithoutKey() {
+        HelperSettings settings = HelperSettings.defaults();
+        assertEquals("system", HelperSettings.normalizeLanguage("xx"));
+        assertEquals("es", HelperSettings.normalizeLanguage("ES"));
+        settings.virusTotalEnabled = true;
+        assertFalse(settings.virusTotalActive());
+        settings.virusTotalApiKey = "abc";
+        assertTrue(settings.virusTotalActive());
     }
 
     @Test

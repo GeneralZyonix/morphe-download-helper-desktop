@@ -66,7 +66,11 @@ final class RequestRunner {
                 + " cacheEnabled=" + settings.cacheEnabled
                 + " cacheMaxAgeDays=" + settings.cacheMaxAgeDays
                 + " cacheMaxSizeMb=" + settings.cacheMaxSizeMb
-                + " theme=" + settings.themeMode + "/" + settings.themeAccent);
+                + " theme=" + settings.themeMode + "/" + settings.themeAccent
+                + " uiLanguage=" + settings.uiLanguage
+                + " virusTotalEnabled=" + settings.virusTotalEnabled
+                + " virusTotalKeyConfigured=" + settings.hasVirusTotalKey()
+                + " virusTotalUploadUnknown=" + settings.virusTotalUploadUnknown);
         CacheStore.Stats beforeCache = CacheStore.stats();
         HelperFiles.log("Cache before request: files=" + beforeCache.files
                 + " bytes=" + beforeCache.bytes);
@@ -102,6 +106,21 @@ final class RequestRunner {
             try {
                 DownloadOrchestrator.Staged staged = orchestrator.resolve();
                 File delivered = orchestrator.deliver(staged);
+                if (settings.virusTotalEnabled) {
+                    output.progress(null, null, "Checking VirusTotal");
+                    try {
+                        VirusTotalChecker.Result scan =
+                                new VirusTotalChecker().check(delivered, settings);
+                        HelperFiles.log("VirusTotal result: " + scan.logSummary());
+                        String scanMessage = scan.progressMessage();
+                        if (scanMessage != null && !scanMessage.isEmpty()) {
+                            output.progress(null, null, scanMessage);
+                        }
+                    } catch (Exception scanError) {
+                        HelperFiles.log("VirusTotal check failed without blocking delivery",
+                                scanError);
+                    }
+                }
                 output.result(null, staged.sourceHost);
                 long elapsed = System.currentTimeMillis() - attemptStarted;
                 HelperFiles.log("Delivered " + delivered.getAbsolutePath()

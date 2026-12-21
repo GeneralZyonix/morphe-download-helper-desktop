@@ -83,7 +83,14 @@ in `settings.json` under the helper's per-user data folder:
   falls back to a single resumable stream.
 - **Browser verification** — controls whether Chrome/Edge may open for
   Cloudflare challenges.
-- **Local cache** — validated APKs are cached by exact package/version/build/
+- **General settings** (main action bar) - opens app-wide options, including
+  the opt-in **VirusTotal checks** setting. VirusTotal is off by default; when
+  enabled with a free API key, the helper looks up the delivered file's
+  SHA-256 hash after download and logs the result. Only the hash is sent unless
+  **Upload unknown files for scanning** is also enabled (public API limit
+  32 MB). VirusTotal errors never block or fail a download, and the API key is
+  stored only in `settings.json` and is never logged.
+- **Local cache** - validated APKs are cached by exact package/version/build/
   ABI request, revalidated before reuse, and pruned by the configurable **Keep
   for** (days) and **Maximum size** cache limits.
 - **Extra settings → Source status…** — per-source attempt/success/failure

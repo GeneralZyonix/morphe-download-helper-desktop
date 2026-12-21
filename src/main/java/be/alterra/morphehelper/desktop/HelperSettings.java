@@ -39,6 +39,10 @@ final class HelperSettings {
     String themeAccent = ThemePalette.ACCENT_AURORA;
     String themeSchemeHex = "";
     boolean themeTintSurfaces = true;
+    boolean virusTotalEnabled = false;
+    String virusTotalApiKey = "";
+    boolean virusTotalUploadUnknown = false;
+    String uiLanguage = "system";
 
     private HelperSettings() {
     }
@@ -112,6 +116,14 @@ final class HelperSettings {
                 root.optString("themeSchemeHex", ""));
         settings.themeTintSurfaces = root.optBoolean(
                 "themeTintSurfaces", settings.themeTintSurfaces);
+        settings.virusTotalEnabled = root.optBoolean(
+                "virusTotalEnabled", settings.virusTotalEnabled);
+        settings.virusTotalApiKey = root.optString(
+                "virusTotalApiKey", settings.virusTotalApiKey).trim();
+        settings.virusTotalUploadUnknown = root.optBoolean(
+                "virusTotalUploadUnknown", settings.virusTotalUploadUnknown);
+        settings.uiLanguage = normalizeLanguage(
+                root.optString("uiLanguage", settings.uiLanguage));
         return settings;
     }
 
@@ -130,6 +142,10 @@ final class HelperSettings {
                 ? themeAccent : ThemePalette.ACCENT_AURORA);
         root.put("themeSchemeHex", ThemePalette.normalizeHex(themeSchemeHex));
         root.put("themeTintSurfaces", themeTintSurfaces);
+        root.put("virusTotalEnabled", virusTotalEnabled);
+        root.put("virusTotalApiKey", virusTotalApiKey == null ? "" : virusTotalApiKey.trim());
+        root.put("virusTotalUploadUnknown", virusTotalUploadUnknown);
+        root.put("uiLanguage", normalizeLanguage(uiLanguage));
         return root.toString(2);
     }
 
@@ -153,6 +169,28 @@ final class HelperSettings {
                 ? other.themeAccent : ThemePalette.ACCENT_AURORA;
         themeSchemeHex = ThemePalette.normalizeHex(other.themeSchemeHex);
         themeTintSurfaces = other.themeTintSurfaces;
+        virusTotalEnabled = other.virusTotalEnabled;
+        virusTotalApiKey = other.virusTotalApiKey == null
+                ? "" : other.virusTotalApiKey.trim();
+        virusTotalUploadUnknown = other.virusTotalUploadUnknown;
+        uiLanguage = normalizeLanguage(other.uiLanguage);
+    }
+
+    static String normalizeLanguage(String value) {
+        String key = value == null ? "system" : value.trim().toLowerCase(Locale.US);
+        if ("system".equals(key) || "en".equals(key) || "nl".equals(key)
+                || "de".equals(key) || "fr".equals(key) || "es".equals(key)) {
+            return key;
+        }
+        return "system";
+    }
+
+    boolean hasVirusTotalKey() {
+        return virusTotalApiKey != null && !virusTotalApiKey.trim().isEmpty();
+    }
+
+    boolean virusTotalActive() {
+        return virusTotalEnabled && hasVirusTotalKey();
     }
 
     void resetToDefaults() {
