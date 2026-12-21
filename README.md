@@ -46,8 +46,8 @@ Gradle and uses OkHttp, org.json, and apk-parser.
 | Morphe link (`webSearchUrl` and resolver redirects) | Supported |
 | Morphe public resolver API (`api.morphe.software`) | Supported |
 | F-Droid package API | Supported |
-| APKPure direct endpoint + mobile version API | Supported |
-| Uptodown mobile API | Supported (API only, no Turnstile web fallback) |
+| APKPure direct endpoint + mobile version API | Supported, with browser page fallback |
+| Uptodown mobile API | Supported, with Turnstile browser fallback |
 | APKMirror HTML resolver | Supported, with browser verification fallback |
 | APKCube catalogue | Experimental browser flow |
 | GitHub/GitLab/Gitea release assets | Supported (GitHub automatic search needs a version) |
@@ -84,13 +84,25 @@ in `settings.json` under the helper's per-user data folder:
 - **Browser verification** — controls whether Chrome/Edge may open for
   Cloudflare challenges.
 - **Local cache** — validated APKs are cached by exact package/version/build/
-  ABI request and revalidated before reuse. Clear it from the settings window.
+  ABI request, revalidated before reuse, and pruned by the configurable **Keep
+  for** (days) and **Maximum size** cache limits.
+- **Extra settings → Source status…** — per-source attempt/success/failure
+  counts, last duration, last error, and a Reset stats button.
+- **Extra settings → View log…** — rolling local helper log viewer with Copy and
+  Clear (also written to `logs/helper.log` under the data folder).
+- **Extra settings → Back up settings… / Import settings… / Reset settings…** —
+  JSON settings backup, restore with confirmation, and full settings reset.
 - **Extra settings → Create desktop shortcut…** — asks for confirmation first, then
   creates a clickable launcher on the current user's Desktop (`.lnk` on
   Windows, `.command` on macOS, `.desktop` entry on Linux). It is available
   once the helper is registered. **Extra settings** also contains **Open data folder**.
   The main action bar only keeps **Save settings**, **Register helper**, and
   **Extra settings**.
+
+Extra settings also handles the Uptodown Turnstile page: Uptodown's API is
+tried first, then the visible browser opens its download page so the user can
+complete the check and click Download. APKPure uses its API/direct endpoints
+first and falls back to its version page in the browser.
 
 Limitations in this milestone:
 
@@ -181,11 +193,19 @@ host name of the source that supplied the file.
 ./gradlew test
 ```
 
-The unit tests cover request parsing, registration/`--morphe-describe` JSON,
-APK/XAPK validation with a tiny fixture built by `aapt2`, atomic
-progress/result writes, settings/cache/theme round-trips, segmented HTTP Range
-downloads, GitHub asset selection, APKCube page parsing, and desktop shortcut
+The unit tests cover request parsing (including compatible-version fallback),
+registration/`--morphe-describe` JSON, APK/XAPK validation and minSdk checks
+with a tiny fixture built by `aapt2`, atomic progress/result writes,
+settings/cache/theme round-trips, cache and source-health logging, segmented
+HTTP Range downloads, GitHub/APKPure/APKCube parsing, and desktop shortcut
 creation.
+
+CI runs the tests and builds the jar on every push/PR
+(`.github/workflows/build.yml`). Pushing a `v*` tag triggers
+`.github/workflows/release.yml`, which verifies the tag matches the Gradle
+version, builds the jar, packages it with the launchers and README, and writes
+`SHA256SUMS.txt`. See [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md) for keeping
+shared parsers in sync with the Android helper.
 
 ## License
 

@@ -39,6 +39,9 @@ final class BrowserSession {
                     + "checking if the site connection is secure|"
                     + "complete the security check|enable javascript and cookies|"
                     + "access denied|cf-chl";
+    private static final String MOBILE_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
     private static final long PAGE_READY_TIMEOUT_MS = 90_000L;
 
     private final File profileDir;
@@ -121,6 +124,28 @@ final class BrowserSession {
         } catch (IOException error) {
             close();
             throw error;
+        }
+    }
+
+    /** Switches the tab to a phone-sized Chrome profile for mobile-only flows. */
+    synchronized void setMobileEmulation(boolean mobile) throws IOException {
+        open();
+        if (mobile) {
+            JSONObject ua = new JSONObject();
+            ua.put("userAgent", MOBILE_USER_AGENT);
+            ua.put("platform", "Linux armv8l");
+            cdp.send("Emulation.setUserAgentOverride", ua);
+            JSONObject metrics = new JSONObject();
+            metrics.put("width", 412);
+            metrics.put("height", 915);
+            metrics.put("deviceScaleFactor", 2.6);
+            metrics.put("mobile", true);
+            cdp.send("Emulation.setDeviceMetricsOverride", metrics);
+        } else {
+            cdp.send("Emulation.clearDeviceMetricsOverride", new JSONObject());
+            JSONObject ua = new JSONObject();
+            ua.put("userAgent", userAgent);
+            cdp.send("Emulation.setUserAgentOverride", ua);
         }
     }
 

@@ -50,28 +50,37 @@ final class ApkCubeResolver {
         if (browser == null) {
             throw new IOException("APKCube requires the browser session");
         }
-        output.progress(null, null, "Searching APKCube");
-        String html = browser.fetchHtml(downloaderUrl());
-        String pagePath = findDownloadPage(html, request.packageName);
-        if (pagePath == null) {
-            throw new IOException("No matching app on APKCube");
+        browser.setMobileEmulation(true);
+        try {
+            output.progress(null, null, "Searching APKCube");
+            String html = browser.fetchHtml(downloaderUrl());
+            String pagePath = findDownloadPage(html, request.packageName);
+            if (pagePath == null) {
+                throw new IOException("No matching app on APKCube");
+            }
+            String downloadUrl = pagePath.startsWith("http")
+                    ? pagePath : BASE + (pagePath.startsWith("/") ? pagePath : "/" + pagePath);
+            if (request.isVersionNameRequested()
+                    && !downloadUrl.contains("version=")
+                    && !downloadUrl.contains("?")) {
+                downloadUrl += "?version=" + URLEncoder.encode(
+                        request.versionName, StandardCharsets.UTF_8.name());
+            }
+            output.progress(null, null, "Opening APKCube download page");
+            browser.fetchHtml(downloadUrl);
+            output.progress(null, null,
+                    "Confirming APKCube download in the browser window");
+            File downloadDir = orchestrator.newBrowserDownloadDir("apkcube");
+            File downloaded = browser.triggerPageDownload(downloadDir, triggerScript(),
+                    (done, total) -> output.progress(done,
+                            total > 0 ? total : null, "Downloading from APKCube"));
+            return orchestrator.stageLocalFile(downloaded, "apkcube.com");
+        } finally {
+            try {
+                browser.setMobileEmulation(false);
+            } catch (Exception ignored) {
+            }
         }
-        String downloadUrl = pagePath.startsWith("http")
-                ? pagePath : BASE + (pagePath.startsWith("/") ? pagePath : "/" + pagePath);
-        if (request.isVersionNameRequested()
-                && !downloadUrl.contains("version=")
-                && !downloadUrl.contains("?")) {
-            downloadUrl += "?version=" + URLEncoder.encode(
-                    request.versionName, StandardCharsets.UTF_8.name());
-        }
-        output.progress(null, null, "Opening APKCube download page");
-        browser.fetchHtml(downloadUrl);
-        output.progress(null, null, "Confirming APKCube download in browser");
-        File downloadDir = orchestrator.newBrowserDownloadDir("apkcube");
-        File downloaded = browser.triggerPageDownload(downloadDir, triggerScript(),
-                (done, total) -> output.progress(done,
-                        total > 0 ? total : null, "Downloading from APKCube"));
-        return orchestrator.stageLocalFile(downloaded, "APKCube");
     }
 
     private String downloaderUrl() throws IOException {

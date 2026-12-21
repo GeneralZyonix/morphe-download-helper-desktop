@@ -1,0 +1,35 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Make launchers executable
+        run: chmod +x gradlew start-morphe-download-helper.sh Start-Morphe-Download-Helper.command
+
+      - name: Test and build jar
+        run: ./gradlew test fatJar --no-daemon
+
+      - name: Upload jar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: morphe-download-helper-desktop
+          path: build/libs/MorpheDownloadHelperDesktop-v*.jar
+          if-no-files-found: error
