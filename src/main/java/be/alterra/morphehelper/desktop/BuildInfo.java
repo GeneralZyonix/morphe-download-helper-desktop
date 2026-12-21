@@ -3,7 +3,7 @@ package be.alterra.morphehelper.desktop;
 /** Reads the version stamped into the jar manifest. */
 final class BuildInfo {
 
-    private static final String FALLBACK_VERSION = "0.2.1-dev";
+    private static final String FALLBACK_VERSION = "0.3.0-dev";
 
     private BuildInfo() {
     }

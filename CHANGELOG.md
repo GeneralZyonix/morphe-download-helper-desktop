@@ -1,8 +1,30 @@
 # Changelog
 
 All notable changes to **Morphe Download Helper Desktop** are documented here.
-Version `0.2.1` is the latest public release; `0.2.0` was the first public
-release.
+Version `0.3.0` is the latest public release; `0.2.0` was the first public
+release and `0.2.1` restored the original Patch Pass logo and added developer
+links.
+
+## [0.3.0] - 2026-12-21
+
+### Added
+
+- **Update shortcut in the installer dialog** - The **Install or update app**
+  dialog now includes a **Check for updates…** button that opens the
+  GitHub-release updater directly, plus an update hint explaining that new
+  versions are verified with SHA-256, installed side by side, and picked up by
+  the launchers on the next launch.
+
+### Changed
+
+- Renamed the installer dialog to **Install or update app** and localized the
+  new update button and hint in English, Nederlands, Deutsch, Français, and
+  Español.
+
+### Fixed
+
+- Corrected the tab-bar padding and alignment so the bottom border of the tabs
+  is no longer clipped, including at 1920×1080 and high-DPI scaling.
 
 ## [0.2.1] - 2026-12-21
 

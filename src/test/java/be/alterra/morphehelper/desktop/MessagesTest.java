@@ -114,5 +114,6 @@ public class MessagesTest {
         assertEquals("Use default", Messages.t("install.defaultFolder"));
         assertEquals("Developed by", Messages.t("about.developer"));
         assertEquals("About & links", Messages.t("settings.about.title"));
+        assertEquals("Check for updates\u2026", Messages.t("install.checkUpdates"));
     }
 }

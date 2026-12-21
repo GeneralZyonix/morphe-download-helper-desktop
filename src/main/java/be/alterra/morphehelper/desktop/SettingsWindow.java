@@ -312,14 +312,15 @@ final class SettingsWindow {
     private JComponent buildNavBar() {
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setBackground(palette.bgTop);
-        wrapper.setBorder(BorderFactory.createEmptyBorder(8, 20, 8, 20));
+        wrapper.setBorder(BorderFactory.createEmptyBorder(0, 20, 4, 20));
         JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         tabs.setOpaque(false);
+        tabs.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0));
         addNavTab(tabs, "home", Messages.t("nav.home"));
         addNavTab(tabs, "sources", Messages.t("nav.sources"));
         addNavTab(tabs, "downloads", Messages.t("nav.downloads"));
         addNavTab(tabs, "settings", Messages.t("nav.settings"));
-        wrapper.add(tabs, BorderLayout.WEST);
+        wrapper.add(tabs, BorderLayout.CENTER);
         JPanel line = new JPanel();
         line.setBackground(palette.border);
         line.setPreferredSize(new Dimension(10, 1));
@@ -1766,6 +1767,9 @@ final class SettingsWindow {
         WrapLabel explain = new WrapLabel(Messages.t("install.explain"),
                 font(Font.PLAIN, 12), palette.muted, 500);
         explain.setAlignmentX(Component.LEFT_ALIGNMENT);
+        WrapLabel updateHint = new WrapLabel(Messages.t("install.updateHint"),
+                font(Font.PLAIN, 11.5f), palette.footer, 500);
+        updateHint.setAlignmentX(Component.LEFT_ALIGNMENT);
         WrapLabel pathLabel = new WrapLabel("", font(Font.PLAIN, 12),
                 palette.accentText, 500);
         pathLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1776,6 +1780,8 @@ final class SettingsWindow {
         body.add(title);
         body.add(Box.createVerticalStrut(8));
         body.add(explain);
+        body.add(Box.createVerticalStrut(6));
+        body.add(updateHint);
         body.add(Box.createVerticalStrut(8));
         body.add(pathLabel);
         body.add(Box.createVerticalStrut(8));
@@ -1841,6 +1847,15 @@ final class SettingsWindow {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         buttons.setOpaque(false);
         buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        RoundButton checkUpdates = new RoundButton(Messages.t("install.checkUpdates"),
+                palette.row, palette.accentText, 10, palette);
+        checkUpdates.setPreferredSize(new Dimension(
+                buttonWidth(Messages.t("install.checkUpdates"), 140, 34), 30));
+        checkUpdates.addActionListener(e -> {
+            dialog.dispose();
+            showUpdateDialog();
+        });
+        buttons.add(checkUpdates);
         RoundButton install = new RoundButton(Messages.t("common.install"),
                 palette.primaryStart,
                 ThemePalette.contrastText(palette.primaryStart), 10, palette);

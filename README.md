@@ -8,11 +8,11 @@
 
 **Developed by [GeneralZyonix](https://github.com/GeneralZyonix)**
 
-[![Version](https://img.shields.io/badge/version-0.2.1-8b5cf6?style=for-the-badge)](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/latest)
+[![Version](https://img.shields.io/badge/version-0.3.0-8b5cf6?style=for-the-badge)](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/latest)
 [![Java](https://img.shields.io/badge/Java-17%2B-orange?style=for-the-badge)](https://adoptium.net/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4f46e5?style=for-the-badge)](#-installation)
 
-[![Status](https://img.shields.io/badge/status-first%20public%20release-22c55e?style=flat-square)](#)
+[![Status](https://img.shields.io/badge/status-public%20release-22c55e?style=flat-square)](#)
 [![Morphe Desktop](https://img.shields.io/badge/Morphe%20Desktop-PR%20%23507-0ea5e9?style=flat-square)](https://github.com/MorpheApp/morphe-desktop/pull/507)
 [![License](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
 
@@ -65,9 +65,9 @@ opens the browser at that point instead of waiting for every later source.
 Grab the latest files from the
 [**Releases**](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/latest) page:
 
-- **`MorpheDownloadHelperDesktop-v0.2.1-package.zip`** — ready-to-run folder
+- **`MorpheDownloadHelperDesktop-v0.3.0-package.zip`** — ready-to-run folder
   containing the JAR, Windows/macOS/Linux launchers, README, CHANGELOG, and LICENSE
-- **`MorpheDownloadHelperDesktop-v0.2.1.jar`** — the standalone helper JAR
+- **`MorpheDownloadHelperDesktop-v0.3.0.jar`** — the standalone helper JAR
 - **`SHA256SUMS.txt`** — SHA-256 checksums for both downloads
 
 **Requirements:** Java 17 or newer ([Adoptium](https://adoptium.net/) recommended),
@@ -80,7 +80,7 @@ and a Morphe Desktop build with download-helper support.
 | 🪟 **Windows** | Extract the package and double-click `Start-Morphe-Download-Helper.bat` |
 | 🍎 **macOS** | Extract the package and double-click `Start-Morphe-Download-Helper.command` (right-click → Open if blocked) |
 | 🐧 **Linux** | Run `./start-morphe-download-helper.sh` |
-| ☕ **Any platform** | `java -jar MorpheDownloadHelperDesktop-v0.2.1.jar` |
+| ☕ **Any platform** | `java -jar MorpheDownloadHelperDesktop-v0.3.0.jar` |
 
 ### Register with Morphe Desktop
 
@@ -90,7 +90,7 @@ and a Morphe Desktop build with download-helper support.
 3. Open Morphe Desktop → **Settings → System → APK download helpers**, click
    **Rescan** if needed, and **Trust** the helper.
 
-For headless setups, `java -jar MorpheDownloadHelperDesktop-v0.2.1.jar --register`
+For headless setups, `java -jar MorpheDownloadHelperDesktop-v0.3.0.jar --register`
 does the same thing. Registration is written to Morphe's per-user helper folder
 (`%APPDATA%\Morphe\download-helpers\` on Windows).
 
@@ -100,7 +100,7 @@ A modern, high-DPI tabbed window with auto-save and no separate Save button:
 
 | Tab | What you find |
 | --- | --- |
-| 🏠 **Home** | Registration status, active source/cache summary, and quick actions: Install app (with folder picker), Check for updates, Inspect APK, View log, Source status, Desktop shortcut, Open data folder, Back up / Import / Reset settings |
+| 🏠 **Home** | Registration status, active source/cache summary, and quick actions: Install or update app dialog (folder picker + Check for updates shortcut), Inspect APK, View log, Source status, Desktop shortcut, Open data folder, Back up / Import / Reset settings |
 | 🔀 **Sources** | Complete scrollable list of sources with enable checkboxes and up/down order arrows |
 | ⬇️ **Downloads** | Multi-connection downloads, parallel connection count (2–8), browser verification toggle, and local cache settings |
 | ⚙️ **Settings** | Unified auto-saving page: Appearance/themes, Language, VirusTotal (opt-in), Manual links, GitHub token/pinned repos, and Installation folder |
@@ -167,7 +167,7 @@ Requires JDK 17 or 21 (tested with JDK 21 and the included Gradle 8.9 wrapper):
 ./gradlew fatJar
 ```
 
-The runnable JAR is written to `build/libs/MorpheDownloadHelperDesktop-v0.2.1.jar`.
+The runnable JAR is written to `build/libs/MorpheDownloadHelperDesktop-v0.3.0.jar`.
 The test suite covers 78 tests across request parsing, protocol/registration,
 validation, cache, segmented HTTP downloads, sources, manual redirect links,
 localization parity, icon assets, VirusTotal, installer/updater, signature

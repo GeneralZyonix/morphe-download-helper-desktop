@@ -1,11 +1,13 @@
 # Desktop helper validation report
 
 Date: 2026-12-21
-Build under test: `MorpheDownloadHelperDesktop-v0.2.1.jar` (plus 78 unit tests).
+Build under test: `MorpheDownloadHelperDesktop-v0.3.0.jar` (plus 78 unit tests).
 The source matrix and real Morphe retest below were performed on the `0.2.0`
-build; `0.2.1` changes are limited to the restored Patch Pass logo, developer
-credit/community links, packaged launcher JVM flags, and version metadata
-(78 unit tests passing; UI screenshots re-rendered with the restored logo).
+build; `0.2.1` restored the original Patch Pass logo, developer credit/community
+links, and packaged launcher JVM flags; `0.3.0` adds the **Install or update
+app** dialog with **Check for updates…**, fixes tab-bar bottom clipping, and
+localizes the new strings (78 unit tests passing; UI screenshots re-rendered
+with v0.3.0).
 An earlier `0.1.0` code snapshot produced the original source matrix; the
 version bump changed release metadata and the added features below were
 validated on the same code base.
@@ -136,8 +138,13 @@ Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
   placeholders (including the new tab/home/settings/install-location keys).
 - Rendered screenshots verified English and Dutch layouts; wrapped labels avoid
   clipping in both languages.
-- Version bumped to `0.2.1` (with `0.2.0` kept as the first public release) and
-  tagged for the `0.2.1` release on 2026-12-21.
+- `0.3.0`: live window inspection verified the tab bar is no longer clipped and
+  the **Install or update app** dialog shows the update hint and **Check for
+  updates…** button; all 78 unit tests pass with the new localized keys present
+  in every bundle.
+- Version bumped to `0.3.0` and tagged for the `0.3.0` release on 2026-12-21
+  (with `0.2.0` kept as the first public release and `0.2.1` as the
+  logo/developer-links release).
 
 ## Real Morphe Desktop PR #507 retest
 

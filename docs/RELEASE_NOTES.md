@@ -2,9 +2,9 @@
 
 <img src="https://raw.githubusercontent.com/GeneralZyonix/morphe-download-helper-desktop/main/docs/icon.png" width="110" alt="Morphe Download Helper Desktop icon">
 
-# 🚀 Morphe Download Helper Desktop v0.2.1
+# 🔄 Morphe Download Helper Desktop v0.3.0
 
-**Restored Patch Pass logo • developer credit • community links**
+**Install or update flow polished • tab clipping fixed**
 
 **Developed by [GeneralZyonix](https://github.com/GeneralZyonix)**
 
@@ -20,13 +20,14 @@
 
 ![Morphe Download Helper Desktop window](https://raw.githubusercontent.com/GeneralZyonix/morphe-download-helper-desktop/main/docs/app-window.png)
 
-## ✨ What's new in v0.2.1
+## ✨ What's new in v0.3.0
 
-- 🖼️ **Original Patch Pass logo restored, matching the mobile app** — rebuilt from the official 1024×1024 artwork with cleaned transparent corners, a 128×128 pre-rendered header logo, and multi-size transparent `icon.ico` frames using high-quality area-averaged downscaling. Header, window, taskbar, desktop shortcut, and docs now use the same logo as Android.
-- 👤 **Developer credit** — Home now shows clickable **Developed by GeneralZyonix**, and **Settings → About & links** shows the GeneralZyonix avatar from the mobile app, the role **Developer of Morphe Download Helper**, and community links.
-- 🔗 **Community links in the app** — buttons for **Desktop GitHub**, **Reddit**, and **Android GitHub**, localized in English, Nederlands, Deutsch, Français, and Español.
-- ⚙️ **Crisper packaged launchers** — the Windows, macOS, and Linux launchers in the release package now pass the same LCD text/UI-scaling JVM flags used by installer-generated launchers.
-- ✅ **Validation** — 78 unit tests passing and CI green; all core protocol/source validation from v0.2.0 carries forward.
+- 🔄 **Install or update app dialog** — the installer dialog is now clearly about both installing and updating, with a **Check for updates…** button right beside **Install**. It opens the GitHub-release updater and verifies downloads with `SHA256SUMS.txt`.
+- 💡 **Clearer update guidance** — the dialog explains that updates are installed side by side and picked up by the launchers on the next launch, so you do not need to reinstall manually.
+- 🌐 **Localized everywhere** — the new dialog title, update hint, and **Check for updates…** button are translated in English, Nederlands, Deutsch, Français, and Español.
+- 🖼️ **Tab clipping fixed** — corrected tab-bar padding and alignment so the bottom border and rounded corners of the Home, Sources, Downloads, and Settings tabs are no longer clipped, including at 1920×1080 and high-DPI scaling.
+- ✅ **Carries forward v0.2.1 and v0.2.0** — restored original Patch Pass logo, **Developed by GeneralZyonix** credit, community links in Settings, install-location picker, modern tabbed UI, ten download sources, APK inspection, VirusTotal opt-in, and the Morphe Desktop helper protocol.
+- ✅ **Validation** — 78 unit tests passing and CI green.
 
 ## 🔗 Community & links
 
@@ -41,11 +42,11 @@
 
 | Asset | Description |
 | --- | --- |
-| `MorpheDownloadHelperDesktop-v0.2.1-package.zip` | JAR + Windows/macOS/Linux launchers + README + CHANGELOG + LICENSE |
-| `MorpheDownloadHelperDesktop-v0.2.1.jar` | Standalone helper JAR (Java 17+) |
+| `MorpheDownloadHelperDesktop-v0.3.0-package.zip` | JAR + Windows/macOS/Linux launchers + README + CHANGELOG + LICENSE |
+| `MorpheDownloadHelperDesktop-v0.3.0.jar` | Standalone helper JAR (Java 17+) |
 | `SHA256SUMS.txt` | SHA-256 checksums for both downloads |
 
-**Quick start:** download the package, extract it, and launch the launcher for your platform (`.bat` on Windows, `.command` on macOS, `.sh` on Linux). Open the helper window, click **Register helper**, then trust the helper in Morphe Desktop → **Settings → System → APK download helpers**. Need the previous first release? It remains available at [v0.2.0](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/tag/v0.2.0).
+**Quick start:** download the package, extract it, and launch the launcher for your platform (`.bat` on Windows, `.command` on macOS, `.sh` on Linux). Open the helper window, click **Register helper**, then trust the helper in Morphe Desktop → **Settings → System → APK download helpers**. To update an installed copy, use **Install app** on Home and click **Check for updates…** in the installer dialog. Previous releases: [v0.2.1](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/tag/v0.2.1) and [v0.2.0](https://github.com/GeneralZyonix/morphe-download-helper-desktop/releases/tag/v0.2.0).
 
 ## 🖥️ Supported sources
 
@@ -74,6 +75,7 @@
 ## 🧪 Validation
 
 - ✅ 78 unit tests passing; CI green.
+- ✅ Live window verification: installer dialog shows the update hint and working **Check for updates…** button; tab bar bottom border no longer clips.
 - ✅ Live matrix from v0.2.0: F-Droid, GitHub (including pinned repos), Morphe resolver, APKMirror, APKPure, APKCube, Aptoide, Appteka, Uptodown API, manual links, and source-order fallthrough.
 - ✅ Real Morphe Desktop PR #507 UI smoke test: Reddit `2026.40.0` delivered (142,168,062-byte XAPK from `d.apkpure.com`), UI showed **Downloaded by Morphe Download Helper Desktop · d.apkpure.com** and enabled **Patch**.
 - ✅ Installer live-verified with launchers, registration, and Windows shortcut; updater verified with a mock release and SHA-256 checks.
