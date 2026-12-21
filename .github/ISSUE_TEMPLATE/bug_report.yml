@@ -1,0 +1,124 @@
+name: Bug report
+description: Report a problem with Morphe Download Helper Desktop
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Please fill in as much detail as you can.
+
+        **Do not paste tokens, passwords, or other secrets.**
+
+  - type: input
+    id: helper_version
+    attributes:
+      label: Helper version
+      description: Shown by `java -jar MorpheDownloadHelperDesktop-vX.jar --version` or in Morphe Desktop's APK download helpers list.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: OS version
+      description: For example, "Windows 11 24H2" or "Fedora 42 KDE".
+      placeholder: "Windows 11"
+    validations:
+      required: true
+
+  - type: input
+    id: morphe_version
+    attributes:
+      label: Morphe Desktop version
+      description: Shown in Morphe Desktop → Settings → About.
+      placeholder: "2.8.0"
+    validations:
+      required: true
+
+  - type: input
+    id: target_app
+    attributes:
+      label: App and version being patched
+      description: Include the package name if possible.
+      placeholder: "YouTube 20.44.38 (com.google.android.youtube)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact steps that trigger the problem.
+      placeholder: |
+        1. Open Morphe Desktop
+        2. Pick ...
+        3. Choose "Get with Morphe Download Helper Desktop"
+        4. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect the helper to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior / error
+      description: What happened instead? Include the error shown by Morphe Desktop.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: Which source was being tried?
+      options:
+        - Morphe link / resolver
+        - APKMirror
+        - APKPure
+        - Uptodown
+        - F-Droid
+        - Not sure
+        - Other
+    validations:
+      required: false
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: Paste the helper output from Morphe Desktop's log (lines starting with `[be.alterra.morphehelper.desktop]`) or from a manual `--morphe-request` run.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I am using the latest release.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I removed tokens, passwords, and other sensitive information from logs.
+          required: false

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Android helper
+    url: https://github.com/GeneralZyonix/morphe-download-helper
+    about: Report Android helper issues in its own repository.
+  - name: Morphe Desktop issues
+    url: https://github.com/MorpheApp/morphe-desktop/issues
+    about: Report bugs in Morphe Desktop itself, not in this helper.
