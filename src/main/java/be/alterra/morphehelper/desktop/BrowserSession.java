@@ -165,6 +165,20 @@ final class BrowserSession {
             waitForPage(url);
             String html = evaluateString(
                     "document.documentElement ? document.documentElement.outerHTML : ''");
+            if (looksBlockedHtml(html)) {
+                HelperFiles.log("Browser page looks blocked; clearing cookies for "
+                        + Http.hostOf(url) + " and reloading once");
+                clearCookiesForHost(Http.hostOf(url));
+                cdp.send("Page.navigate", params);
+                waitForPage(url);
+                html = evaluateString(
+                        "document.documentElement ? document.documentElement.outerHTML : ''");
+            }
+            if (looksBlockedHtml(html)) {
+                throw new IOException("Browser page is blocked by site protection ("
+                        + Http.hostOf(url) + ", " + (html == null ? 0 : html.length())
+                        + " chars)");
+            }
             if (html == null || html.isEmpty()) {
                 throw new IOException("Browser returned an empty page for " + url);
             }
@@ -174,6 +188,57 @@ final class BrowserSession {
         } catch (IOException error) {
             HelperFiles.log("Browser page load failed", error);
             throw error;
+        }
+    }
+
+    private static boolean looksBlockedHtml(String html) {
+        if (html == null || html.isEmpty()) {
+            return true;
+        }
+        String lower = html.toLowerCase(Locale.US);
+        return lower.contains("sorry, you have been blocked")
+                || lower.contains("error 1020")
+                || lower.contains("attention required! | cloudflare")
+                || lower.contains("enable javascript and cookies to continue")
+                || lower.contains("just a moment...")
+                || lower.contains("verify you are human");
+    }
+
+    private void clearCookiesForHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return;
+        }
+        try {
+            JSONArray urls = new JSONArray();
+            urls.put("https://" + host);
+            if (host.startsWith("www.")) {
+                urls.put("https://" + host.substring(4));
+            } else {
+                urls.put("https://www." + host);
+            }
+            JSONObject request = new JSONObject();
+            request.put("urls", urls);
+            JSONObject result = cdp.send("Network.getCookies", request);
+            JSONArray cookies = result.optJSONArray("cookies");
+            if (cookies == null) {
+                return;
+            }
+            int removed = 0;
+            for (int i = 0; i < cookies.length(); i++) {
+                JSONObject cookie = cookies.optJSONObject(i);
+                if (cookie == null) {
+                    continue;
+                }
+                JSONObject remove = new JSONObject();
+                remove.put("name", cookie.optString("name"));
+                remove.put("domain", cookie.optString("domain"));
+                remove.put("path", cookie.optString("path", "/"));
+                cdp.send("Network.deleteCookies", remove);
+                removed++;
+            }
+            HelperFiles.log("Cleared " + removed + " cookie(s) for " + host);
+        } catch (Exception error) {
+            HelperFiles.log("Could not clear cookies for " + host, error);
         }
     }
 
