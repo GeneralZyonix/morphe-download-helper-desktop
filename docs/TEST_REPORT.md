@@ -1,10 +1,10 @@
 # Desktop helper validation report
 
 Date: 2026-12-21
-Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus unit tests).
+Build under test: `MorpheDownloadHelperDesktop-v0.2.0.jar` (plus 76 unit tests).
 An earlier `0.1.0` code snapshot produced the original source matrix; the
-version bump changed only release metadata and the added optional features
-below were validated separately on the same code base.
+version bump changed release metadata and the added features below were
+validated on the same code base.
 
 ## Source and source-order matrix
 
@@ -24,10 +24,11 @@ before delivery.
 | APKMirror browser flow | `apkmirror` | Delivered Reddit 2026.40.0 `.apkm` (68,691,268 B) | Fast same-origin page fetches + one browser download |
 | APKPure | `apkpure` | Delivered Termux APK (47,528,846 B) from `data.winudf.com` in 2.7 s | Direct API path; browser fallback package filter fixed |
 | Uptodown | `uptodown` | Delivered Termux APK (47,528,846 B) in 5.1 s; earlier WhatsApp 176,804,268 B verified with SHA-256 | Uptodown mobile API path |
-| APKCube | `apkcube` | Search/hold automation works, but Cloudflare Turnstile blocked completion in automated runs | Marked experimental; needs interactive verification help |
+| APKCube | `apkcube` | Fresh browser profile: delivered `com.simplemobiletools.calculator-any.apks` (20,266,902 B) from `apkcube.com` in 14.1 s | Desktop viewport flow: trusted click -> hold ring -> Turnstile token 752 -> bundle-download dialog click -> browser download captured |
 | VirusTotal opt-in | `fdroid` + mock VirusTotal server | Delivery succeeded; report parsed (`0 malicious, 1 suspicious of 71 engines`); API key absent from stderr and helper.log | Mock API; live test needs a user API key |
 | Cache hit | enabled cache on repeat request | Unit-tested and previously validated live | Cache invalidated/revalidated before reuse |
 | Manual link | `manual` (configured F-Droid URL) | Delivered `org.fdroid.fdroid-2.0.3.apk` (12,774,751 B) | Tried as first source; log shows manual link URL |
+| Manual redirect link | `manual` (`https://telegram.org/dl/android/apk`) | Downloaded 98,112,194-byte APK in 4.4 s via direct redirect path and validated package; official Telegram link reported `org.telegram.messenger.web` instead of `org.telegram.messenger`, so validation rejected it and the chain continued to APKPure (Telegram 13.4.5, 38,622,250 B) | No `Unsupported link host` or misleading browser error; redirect + package validation work |
 | Aptoide | `aptoide` | Delivered `com.termux-0.118.0.apk` (3,541,788 B) from `pool.apk.aptoide.com` | Exact version code 118 selected; MD5 matched |
 | Appteka | `appteka` | Delivered TermuxLite `com.termux-1.2.6.apk` (1,854,156 B) from `appteka.store` | Search/app-page parse; SHA-1 matched |
 | GitHub pinned repos | `github` with pinned `termux/termux-app` | Delivered `com.termux-0.118.3.apk` (35,106,607 B) | Pinned repo listed first before discovery results |
@@ -40,12 +41,66 @@ using in-page same-origin fetches for app/version/variant pages and caching the
 duplicate version page; only search, key page, and the final download use full
 browser navigation.
 
+## APKCube feedback fixes (desktop flow)
+
+The earlier APKCube attempt failed with Cloudflare Turnstile error `600010`
+because the browser used mobile emulation; the flow also returned after
+verification without handling APKCube's final bundle-download dialog, leaving
+the helper waiting 180 seconds for a download.
+
+Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
+
+- Removed `setMobileEmulation(true)`; the desktop user agent/viewport no longer
+  triggers error `600010`.
+- Added pointer approach/movement while holding the verification ring so the
+  site's gesture check accepts the hold (without movement the page accepted the
+  Turnstile token but the response was rejected with HTTP 403).
+- After Turnstile (`token=752`), the helper waits for the **Bundel downloaden**
+  dialog and trusted-clicks its final **APKS downloaden** button, which starts
+  the browser download captured by `BrowserSession`.
+- Verified twice: once with a fresh browser profile (14.1 s total, 20,266,902 B
+  APKS, validation passed, delivered from `apkcube.com`) and once with a warm
+  profile (19.2 s total, same file). Both runs logged token 752 and no
+  Turnstile 600010 error.
+- Turnstile widget/error cases fail fast instead of hanging; post-verification
+  error text is detected and surfaced.
+
+## UI feedback fixes
+
+- Rebuilt `SettingsWindow` as a modern top-header + top tab bar window
+  (**Home / Sources / Downloads / Settings**) with readable high-contrast
+  active tabs and a 64px header logo.
+- Replaced the white-corner opaque icon with a transparent 512×512
+  `icon.png` and regenerated a transparent multi-frame `icon.ico`
+  (16/20/24/32/40/48/64/128/256) for the window, taskbar, shortcuts, and docs.
+  `IconAssetTest` asserts transparent corners and multiple ICO frames.
+- Fixed right-side clipping by replacing fixed-width HTML labels/descriptions
+  and fixing BoxLayout alignment; all settings cards, appearance chips, custom
+  colour apply row, and installation buttons fit at 1100×760 and at the 940px
+  minimum width.
+- Made the source list scrollable with a styled scrollbar; all ten sources are
+  reachable, including Uptodown and GitHub, with no fixed-height cutoff.
+- Merged General and Extra settings into one Settings tab (appearance,
+  language, VirusTotal, manual links, GitHub token/pinned repos, installation
+  location); removed the separate General settings dialog, Extra settings menu,
+  and Save settings button.
+- Auto-save on every control change (debounced text edits flush on focus loss,
+  window close, and UI rebuild).
+- Added install-location picker in Settings → Installation and in the Install
+  app dialog; `installDir` is persisted in `settings.json`, honored by
+  `AppInstaller`/updater, and covered by `HelperSettingsTest` and
+  `UpdateAndInstallTest`.
+- Screenshot-rendered verification covered English and Dutch, dark and light
+  themes, registered and unregistered states, and 1100×760 / 940×660 sizes.
+  Unregistered state keeps only Register helper enabled; registered state hides
+  the register button.
+
 ## Installer, updater and cancellation
 
 - **Installer**: installed the real helper jar into an isolated per-user folder,
   wrote all three platform launchers, updated a registration JSON to the
   installed jar, and created a working Windows `.lnk` pointing at the installed
-  `.bat` launcher.
+  `.bat` launcher. Custom install-folder behavior verified by unit tests.
 - **Updater**: mock GitHub release test verified release parsing, asset
   selection, streaming download, SHA-256 verification, mismatch rejection and
   missing-checksum rejection. Live GitHub check returned `no published release`
@@ -57,18 +112,15 @@ browser navigation.
 
 ## Localization
 
-- Added five interface languages: English, Nederlands, Deutsch, Français, Español,
+- Five interface languages: English, Nederlands, Deutsch, Français, Español,
   plus System (follows OS locale).
-- Settings UI, dialogs, source names/descriptions, theme/accent labels, log
-  viewer, installer/updater dialogs, and APK details use `Messages` /
-  `i18n/messages*.properties`.
-- Unit test checks all translation bundles contain the same keys and placeholders.
-- Rendered screenshots verified English and Dutch layouts; button widths adapt
-  to translated labels.
-- General settings has **General** and **Sources** tabs (VirusTotal, language,
-  manual links, GitHub token/pinned repos).
-- Extra settings adds **Inspect APK...** for metadata, checksums, and signing
-  certificate details.
+- Settings UI, tabs, Home quick actions, Settings cards/dialogs, source names/
+  descriptions, theme/accent labels, log viewer, installer/updater dialogs,
+  and APK details use `Messages` / `i18n/messages*.properties`.
+- Unit test checks all translation bundles contain the same keys and
+  placeholders (including the new tab/home/settings/install-location keys).
+- Rendered screenshots verified English and Dutch layouts; wrapped labels avoid
+  clipping in both languages.
 - Version bumped to `0.2.0`; `CHANGELOG.md` prepared for the first release.
   No tag or GitHub release has been published.
 
@@ -94,14 +146,15 @@ browser navigation.
 
 ## Manual/interactive items still needing user help
 
-1. **APKCube**: the helper now opens the compact mobile window, dismisses consent,
-  trusted-clicks Download and holds until the ring is full. The next step is a
-  Cloudflare Turnstile widget that stayed on its loading spinner in automated
-  runs. A real interactive attempt in the user's browser session is needed.
-2. **Uptodown browser fallback**: API path is verified; if the API fails and the
-  Turnstile browser page opens, a manual Turnstile check/download interaction
-  should be verified by the user.
-3. **VirusTotal live API**: mock end-to-end is verified; live report lookup needs
+1. **Uptodown browser fallback**: API path is verified; a test app whose API
+   path fails while the web page succeeds was not identified among the common
+   apps probed (Instagram, Spotify, Telegram, TikTok, Snapchat, Discord,
+   Twitter, Facebook, Netflix, Adobe Reader, Duolingo, Truecaller, Waze,
+   Airbnb, Uber, PayPal, eBay, Shazam, SoundCloud, Deezer, Simple Calculator
+   and others all succeeded through the mobile API). The web download page was
+   verified to contain Turnstile; if the API fails and the browser page opens,
+   a manual Turnstile check/download interaction should be verified by the user.
+2. **VirusTotal live API**: mock end-to-end is verified; live report lookup needs
    the user's free VirusTotal API key.
-4. **Updater live verification**: needs a published GitHub release (do not tag
+3. **Updater live verification**: needs a published GitHub release (do not tag
    or publish without explicit approval).

@@ -15,8 +15,26 @@ been published yet.
   APKCube, Aptoide, Appteka, Uptodown, F-Droid, and GitHub/GitLab/Gitea release
   assets, with per-source enable/reorder controls, source health stats, and
   exact source-order execution.
-- **Manual links**: user-supplied direct APK/XAPK/APKS/APKM URLs or supported
-  page URLs under General settings → Sources.
+- **Modern tabbed settings window** with **Home**, **Sources**, **Downloads**,
+  and **Settings** pages, readable active tabs, high-DPI fonts, a 64px
+  transparent high-resolution logo, and responsive wrapped text that no longer
+  clips on the right.
+- **Unified Settings tab** merging the old General and Extra settings into one
+  auto-saving page: appearance/themes, language, VirusTotal, manual links,
+  GitHub token/pinned repos, and installation folder.
+- **Auto-save everywhere**: every toggle, chip, stepper, folder choice, and
+  text edit saves automatically to `settings.json`; the Save settings button
+  and the separate General/Extra dialogs and menus were removed.
+- **Install folder picker**: Settings → Installation and the Install app dialog
+  let you choose a custom install location or restore the per-user default.
+  The chosen `installDir` is persisted in `settings.json` and used by both the
+  installer and the updater.
+- **Installer and updater**: per-user or custom-folder install with platform
+  launchers and registration update; GitHub latest-release check with
+  `SHA256SUMS.txt` verification and side-by-side jar installation.
+- **Manual links**: user-supplied direct APK/XAPK/APKS/APKM URLs, supported
+  page URLs, and extensionless/redirecting URLs (for example
+  `https://telegram.org/dl/android/apk`) tried by the Manual link source.
 - **Aptoide source**: public API version lookup (`listAppVersions`/`getApp`),
   exact version codes, MD5 verification, and direct pool downloads.
 - **Appteka source**: HTML search/app-page parsing, older-version lookup,
@@ -24,24 +42,19 @@ been published yet.
 - **GitHub options**: optional GitHub API token (stored locally, never logged),
   pinned repositories tried before discovery, and broader release-tag matching
   (`v1.2.3`, `release-1.2.3`, `app-v1.2.3-beta`, `-release` suffixes, etc.).
-- **APK details inspector** (Extra settings → Inspect APK…): package/version/
-  versionCode/minSdk/size, MD5/SHA-1/SHA-256 checksums, APK signature status,
-  signer subject, certificate SHA-256, algorithm, and validity dates.
-  Validation and delivery logs now also include MD5/SHA-1/SHA-256 and signature
-  details.
-- **Opt-in VirusTotal checks** under General settings: SHA-256 lookup by
-  default, optional upload of unknown files up to the 32 MB public API limit,
-  rate-limit/auth reporting, and never blocking delivery.
-- **General settings dialog** with General/Sources tabs for VirusTotal, UI
-  language, manual links, and GitHub options.
-- **Installer and updater**: per-user install with platform launchers and
-  registration update; GitHub latest-release check with `SHA256SUMS.txt`
-  verification and side-by-side jar installation.
+- **APK details inspector**: package/version/versionCode/minSdk/size,
+  MD5/SHA-1/SHA-256 checksums, APK signature status, signer subject,
+  certificate SHA-256, algorithm, and validity dates. Validation and delivery
+  logs now also include MD5/SHA-1/SHA-256 and signature details.
+- **Opt-in VirusTotal checks**: SHA-256 lookup by default, optional upload of
+  unknown files up to the 32 MB public API limit, rate-limit/auth reporting,
+  and never blocking delivery.
 - **Localization**: System, English, Nederlands, Deutsch, Français, and Español
-  for the settings UI, dialogs, source descriptions, theme labels, and
+  for the settings UI, tabs, dialogs, source descriptions, theme labels, and
   installer/updater flows.
 - **Desktop launchers and shortcuts** for Windows, macOS, and Linux, with
-  confirmation before creating desktop shortcuts.
+  confirmation before creating desktop shortcuts and a transparent multi-size
+  `icon.ico` for shortcuts/taskbar icons.
 - **Detailed sanitized logs**: rolling log viewer with Copy/Save/Clear,
   environment/request/settings snapshots, HTTP/browser steps, cache decisions,
   validation metadata, SHA-256, errors and stack frames; home paths, URL
@@ -50,14 +63,26 @@ been published yet.
 
 ### Improved
 
+- **Lazy inline browser verification**: Chrome/Edge now opens as soon as the
+  current source needs Cloudflare verification instead of waiting until every
+  later source was tried; browser fallback is skipped when there are no
+  browser candidates.
+- **APKCube desktop flow**: removed mobile emulation that triggered Cloudflare
+  Turnstile error `600010`; the desktop viewport flow now dismisses consent,
+  trusted-clicks Download, holds the verification ring with pointer movement
+  while held, waits for Turnstile, and clicks the final bundle-download button.
+  Live-verified with a fresh browser profile in about 14 seconds.
 - **APKMirror browser flow** uses fast same-origin in-page fetches and request
   page caching after the initial browser clearance, reducing full browser
   navigations and live run time.
-- **APKCube mobile flow** opens a compact mobile-sized browser window, handles
-  the consent banner, trusted-clicks Download, auto-holds until the
-  verification ring is full, and falls back to user assistance for Turnstile.
 - **APKPure browser fallback** filters direct/click links strictly by the
   requested package so promotional links cannot be downloaded accidentally.
+- **Scrollable source list** with a styled scrollbar and no fixed-height cutoff;
+  all ten sources remain reachable, and the Uptodown entry is no longer clipped
+  by a fixed card height.
+- **Responsive settings layout** wraps long descriptions and paths at the
+  viewport width instead of using fixed-width HTML labels, eliminating right
+  side clipping at the default 1100px window and the 940px minimum width.
 - **Browser diagnostics** log console warnings/errors, JS exceptions, failed
   network requests, navigation guard blocks, and challenge/verification state.
 - **APKMirror challenge handling** retries once after clearing stale cookies for
@@ -65,6 +90,17 @@ been published yet.
 
 ### Fixed
 
+- **Manual Telegram-style links** on unsupported hosts are now downloaded
+  directly (following redirects and validating the result) instead of failing
+  with `Unsupported link host` and a misleading browser-verification error.
+- **APKCube** no longer fails with Turnstile error `600010`, and no longer waits
+  180 seconds after verification because the final bundle-download dialog is
+  now handled; Turnstile/widget errors fail fast with clear messages.
+- **Source fallback errors**: browser retries now trigger only for challenge/
+  browser errors rather than every failure (for example 404 or validation
+  mismatches).
+- **Source fallback without browser candidates** no longer launches Chrome or
+  reports a misleading browser verification error.
 - Prevented re-downloading the same rejected APK link.
 - Filtered APKPure direct and click-fallback links by package name.
 - Skipped futile Uptodown browser retries after validation failures.
@@ -75,23 +111,25 @@ been published yet.
 
 ### Validation
 
-- Unit test suite covering settings, localization bundle parity, cache, HTTP
-  segmented downloads, APK validation, source parsers, VirusTotal, updater,
-  installer, signature/checksum inspection, manual links, and source-order
-  behavior.
+- 76 unit tests covering settings and install-folder persistence, localization
+  bundle parity, icon transparency/ICO frames, cache, HTTP segmented downloads,
+  APK validation, source parsers, VirusTotal, updater, installer, signature/
+  checksum inspection, manual links (including extensionless redirects), and
+  source-order behavior.
 - Live matrix validated F-Droid, GitHub (including pinned repos), Morphe
-  resolver, APKMirror, APKPure, Uptodown, Aptoide, Appteka, manual links, and
-  source-order fallthrough. See `docs/TEST_REPORT.md`.
+  resolver, APKMirror, APKPure, APKCube (fresh profile), Uptodown, Aptoide,
+  Appteka, manual links, and source-order fallthrough. See
+  `docs/TEST_REPORT.md`.
 - Installer live-verified in an isolated folder with launchers, registration,
   and Windows shortcut; updater verified with a mock GitHub release and SHA-256
   checks.
+- UI screenshots verified in English and Dutch, dark/light themes, registered/
+  unregistered states, 1100×760, and the 940×660 minimum window size.
 
 ### Known limitations
 
-- APKCube's final Cloudflare Turnstile step may require manual interaction in
-  the browser window.
 - Uptodown's browser Turnstile fallback requires manual completion when the
-  API path does not provide the file.
+  API path does not provide the file; the API path remains the fast default.
 - Live VirusTotal lookups require a user-supplied API key.
 - Automatic GitHub discovery requires a version and respects GitHub API rate
   limits unless a token is configured.

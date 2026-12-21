@@ -455,12 +455,7 @@ final class BrowserSession {
             cdp.send("Emulation.setFocusEmulationEnabled", focus);
         } catch (Exception ignored) {
         }
-        JSONObject move = new JSONObject();
-        move.put("type", "mouseMoved");
-        move.put("x", x);
-        move.put("y", y);
-        move.put("buttons", 0);
-        cdp.send("Input.dispatchMouseEvent", move);
+        dispatchApproachMoves(x, y, 0);
         JSONObject down = new JSONObject();
         down.put("type", "mousePressed");
         down.put("x", x);
@@ -479,6 +474,30 @@ final class BrowserSession {
         cdp.send("Input.dispatchMouseEvent", up);
     }
 
+    private void dispatchApproachMoves(double x, double y, int buttons)
+            throws IOException {
+        int[] offsetsX = {0, -2, 1, 0};
+        int[] offsetsY = {0, 1, -1, 0};
+        for (int i = 0; i < offsetsX.length; i++) {
+            JSONObject move = new JSONObject();
+            move.put("type", "mouseMoved");
+            move.put("x", x + offsetsX[i]);
+            move.put("y", y + offsetsY[i]);
+            if (buttons > 0) {
+                move.put("button", "left");
+            }
+            move.put("buttons", buttons);
+            cdp.send("Input.dispatchMouseEvent", move);
+            if (i == 0) {
+                try {
+                    Thread.sleep(35L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
     /**
      * Presses the left mouse button at viewport coordinates and keeps it held
      * until {@code releaseWhen} returns true or {@code maxMs} elapses.
@@ -494,12 +513,7 @@ final class BrowserSession {
             cdp.send("Emulation.setFocusEmulationEnabled", focus);
         } catch (Exception ignored) {
         }
-        JSONObject move = new JSONObject();
-        move.put("type", "mouseMoved");
-        move.put("x", x);
-        move.put("y", y);
-        move.put("buttons", 0);
-        cdp.send("Input.dispatchMouseEvent", move);
+        dispatchApproachMoves(x, y, 0);
         JSONObject down = new JSONObject();
         down.put("type", "mousePressed");
         down.put("x", x);
@@ -510,7 +524,23 @@ final class BrowserSession {
         cdp.send("Input.dispatchMouseEvent", down);
         try {
             long deadline = System.currentTimeMillis() + maxMs;
+            long lastMoveAt = 0L;
+            int moveTick = 0;
             while (System.currentTimeMillis() < deadline) {
+                long now = System.currentTimeMillis();
+                if (now - lastMoveAt >= 80L) {
+                    lastMoveAt = now;
+                    moveTick++;
+                    double swayX = ((moveTick % 4) - 1.5) * 1.2;
+                    double swayY = ((moveTick % 2) == 0 ? 1.0 : -1.0) * 1.2;
+                    JSONObject heldMove = new JSONObject();
+                    heldMove.put("type", "mouseMoved");
+                    heldMove.put("x", x + swayX);
+                    heldMove.put("y", y + swayY);
+                    heldMove.put("button", "left");
+                    heldMove.put("buttons", 1);
+                    cdp.send("Input.dispatchMouseEvent", heldMove);
+                }
                 boolean done = false;
                 try {
                     done = releaseWhen != null && releaseWhen.getAsBoolean();

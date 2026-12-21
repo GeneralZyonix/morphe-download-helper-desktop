@@ -96,6 +96,74 @@ public class ManualLinkAndDetailsTest {
     }
 
     @Test
+    public void manualExtensionlessRedirectLinkDownloadsDirectly() throws Exception {
+        final byte[] apk = fixtureApk();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/dl/android/apk", exchange -> {
+            exchange.getResponseHeaders().add("Location",
+                    "http://127.0.0.1:" + port + "/cdn/telegram-download");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/cdn/telegram-download", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/octet-stream");
+            exchange.sendResponseHeaders(200, apk.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(apk);
+            }
+        });
+        server.start();
+
+        File requestDir = new File(workDir, "req-redirect");
+        File outputDir = new File(requestDir, "output");
+        assertTrue(outputDir.mkdirs());
+        HelperRequest request = new HelperRequest(1, "manual-redirect",
+                "Morphe Desktop", "2.8.0", "com.example.demo", "Demo", "#1",
+                "1.2.3", new long[]{42}, -1L, 24,
+                new String[0], new String[]{"arm64-v8a"}, "mobile", null,
+                true, false, null, null, outputDir);
+        HelperSettings settings = HelperSettings.defaults();
+        settings.cacheEnabled = false;
+        settings.browserVerification = false;
+        settings.sourceOrder.clear();
+        settings.sourceOrder.add(HelperSettings.SOURCE_MANUAL);
+        settings.disabledSources.addAll(HelperSettings.ALL_SOURCES);
+        settings.disabledSources.remove(HelperSettings.SOURCE_MANUAL);
+        settings.manualLinks.add("http://127.0.0.1:" + port + "/dl/android/apk");
+
+        HelperOutput output = new HelperOutput(requestDir);
+        DownloadOrchestrator orchestrator = new DownloadOrchestrator(
+                request, output, requestDir, new Http(), settings);
+        try {
+            DownloadOrchestrator.Staged staged = orchestrator.resolve();
+            assertNotNull(staged);
+            assertEquals("apk", staged.archiveType);
+            assertEquals(apk.length, staged.file.length());
+        } finally {
+            orchestrator.cleanup();
+        }
+    }
+
+    @Test
+    public void browserRetryOnlyTriggersForChallengeOrBrowserErrors() {
+        assertTrue(DownloadOrchestrator.errorNeedsBrowser(
+                new Http.StatusException(403, "https://example.test")));
+        assertTrue(DownloadOrchestrator.errorNeedsBrowser(new IOException(
+                "wrapped", new Http.StatusException(503, "https://example.test"))));
+        assertTrue(DownloadOrchestrator.errorNeedsBrowser(
+                new IOException("APKCube download needs browser verification")));
+        assertTrue(DownloadOrchestrator.errorNeedsBrowser(
+                new IOException("APKPure plain failed: Cloudflare challenge")));
+        assertFalse(DownloadOrchestrator.errorNeedsBrowser(new IOException(
+                "not found", new Http.StatusException(404, "https://example.test"))));
+        assertFalse(DownloadOrchestrator.errorNeedsBrowser(
+                new IOException("Downloaded file is not an APK or split archive")));
+        assertFalse(DownloadOrchestrator.errorNeedsBrowser(
+                new IOException("Uptodown SHA-256 mismatch")));
+    }
+
+    @Test
     public void manualLinkSourceDeliversFromRequestedUrlAndTriesNextOnFailure()
             throws Exception {
         final byte[] apk = fixtureApk();

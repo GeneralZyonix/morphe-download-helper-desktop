@@ -74,13 +74,60 @@ final class DownloadOrchestrator {
                 return staged;
             }
         }
-        if (staged == null && settings.browserVerification) {
+        if (staged == null && settings.browserVerification
+                && !browserCandidates.isEmpty()) {
             staged = trySource("Browser verification", () -> tryBrowserFallback());
         }
         if (staged == null) {
             throw new IOException(failureSummary());
         }
         return staged;
+    }
+
+    private BrowserSession ensureBrowser() throws IOException {
+        if (!settings.browserVerification) {
+            throw new IOException("Browser verification is disabled");
+        }
+        if (browser != null && browser.isOpen()) {
+            return browser;
+        }
+        if (BrowserSession.findBrowser() == null) {
+            throw new IOException("No Chrome, Edge, Chromium, or Brave browser found");
+        }
+        output.progress(null, null, "Opening browser verification");
+        HelperFiles.log("Opening browser for source verification");
+        BrowserSession session = new BrowserSession(HelperPaths.browserProfileDir(),
+                message -> output.progress(null, null, message));
+        session.open();
+        browser = session;
+        http.useBrowser(browser);
+        return browser;
+    }
+
+    static boolean errorNeedsBrowser(IOException error) {
+        if (error == null) {
+            return false;
+        }
+        String message = error.getMessage() == null ? "" : error.getMessage();
+        if (message.startsWith("Downloaded ")
+                || message.startsWith("Uptodown SHA-256 mismatch")) {
+            return false;
+        }
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof Http.StatusException) {
+                int code = ((Http.StatusException) current).code;
+                if (code == 403 || code == 429 || code == 503) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        String lower = message.toLowerCase(java.util.Locale.US);
+        return lower.contains("browser") || lower.contains("http 403")
+                || lower.contains("http 429") || lower.contains("http 503")
+                || lower.contains("cloudflare") || lower.contains("challenge")
+                || lower.contains("blocked");
     }
 
     private Staged tryConfiguredSource(String source) {
@@ -95,16 +142,48 @@ final class DownloadOrchestrator {
                 return staged;
             }
             case HelperSettings.SOURCE_APKMIRROR:
-                return trySource("APKMirror",
-                        () -> new ApkMirrorResolver(
-                                this, request, http, output).resolveSearch());
+                return trySource("APKMirror", () -> {
+                    try {
+                        return new ApkMirrorResolver(this, request, http, output)
+                                .resolveSearch();
+                    } catch (IOException error) {
+                        if (!settings.browserVerification || !errorNeedsBrowser(error)) {
+                            throw error;
+                        }
+                        HelperFiles.log("APKMirror needs browser verification; opening browser");
+                        ensureBrowser();
+                        return new ApkMirrorResolver(this, request, http, output)
+                                .resolveSearch();
+                    }
+                });
             case HelperSettings.SOURCE_APKPURE:
-                return trySource("APKPure",
-                        () -> new ApkPureResolver(this, request, http, output, null).resolve());
+                return trySource("APKPure", () -> {
+                    try {
+                        return new ApkPureResolver(this, request, http, output, null)
+                                .resolve();
+                    } catch (IOException error) {
+                        if (!settings.browserVerification || !errorNeedsBrowser(error)) {
+                            throw error;
+                        }
+                        HelperFiles.log("APKPure needs browser verification; opening browser");
+                        return new ApkPureResolver(this, request, http, output, ensureBrowser())
+                                .resolveWithBrowser();
+                    }
+                });
             case HelperSettings.SOURCE_APKCUBE:
-                return trySource("APKCube",
-                        () -> new ApkCubeResolver(
-                                this, request, http, output, null).resolve());
+                return trySource("APKCube", () -> {
+                    try {
+                        return new ApkCubeResolver(this, request, http, output, null)
+                                .resolve();
+                    } catch (IOException error) {
+                        if (!settings.browserVerification || !errorNeedsBrowser(error)) {
+                            throw error;
+                        }
+                        HelperFiles.log("APKCube needs browser verification; opening browser");
+                        return new ApkCubeResolver(this, request, http, output, ensureBrowser())
+                                .resolveWithBrowser();
+                    }
+                });
             case HelperSettings.SOURCE_APTOIDE:
                 return trySource("Aptoide",
                         () -> new AptoideResolver(this, request, http, output).resolve());
@@ -112,8 +191,19 @@ final class DownloadOrchestrator {
                 return trySource("Appteka",
                         () -> new ApptekaResolver(this, request, http, output).resolve());
             case HelperSettings.SOURCE_UPTODOWN:
-                return trySource("Uptodown",
-                        () -> new UptodownResolver(this, request, output, null).resolve());
+                return trySource("Uptodown", () -> {
+                    try {
+                        return new UptodownResolver(this, request, output, null)
+                                .resolve();
+                    } catch (IOException error) {
+                        if (!settings.browserVerification || !errorNeedsBrowser(error)) {
+                            throw error;
+                        }
+                        HelperFiles.log("Uptodown needs browser verification; opening browser");
+                        return new UptodownResolver(this, request, output, ensureBrowser())
+                                .resolve();
+                    }
+                });
             case HelperSettings.SOURCE_FDROID:
                 return trySource("F-Droid",
                         () -> new FdroidResolver(this, request, http).resolve());
@@ -163,18 +253,15 @@ final class DownloadOrchestrator {
     }
 
     private Staged tryBrowserFallback() throws IOException {
-        if (BrowserSession.findBrowser() == null) {
-            throw new IOException("No Chrome, Edge, Chromium, or Brave browser found");
+        if (browserCandidates.isEmpty()) {
+            return null;
         }
         HelperFiles.log("Browser fallback: candidates=" + browserCandidates
                 + " browserVerification=" + settings.browserVerification);
-        output.progress(null, null, "Opening browser verification");
-        browser = new BrowserSession(HelperPaths.browserProfileDir(),
-                message -> output.progress(null, null, message));
-        browser.open();
-        http.useBrowser(browser);
+        ensureBrowser();
         urlsSeen.clear();
         List<String> candidates = new ArrayList<>(browserCandidates);
+        IOException last = null;
         for (String candidate : candidates) {
             try {
                 Staged staged = handleUrl(candidate, "Browser");
@@ -182,43 +269,9 @@ final class DownloadOrchestrator {
                     return staged;
                 }
             } catch (Exception error) {
+                last = error instanceof IOException ? (IOException) error
+                        : new IOException(error.getMessage(), error);
                 HelperFiles.log("Browser link failed", error);
-            }
-        }
-        IOException last = null;
-        if (settings.isSourceEnabled(HelperSettings.SOURCE_APKMIRROR)) {
-            try {
-                return new ApkMirrorResolver(this, request, http, output).resolveSearch();
-            } catch (IOException error) {
-                last = error;
-                HelperFiles.log("APKMirror browser search failed", error);
-            }
-        }
-        if (settings.isSourceEnabled(HelperSettings.SOURCE_APKPURE)) {
-            try {
-                return new ApkPureResolver(this, request, http, output, browser)
-                        .resolveWithBrowser();
-            } catch (IOException error) {
-                last = error;
-                HelperFiles.log("APKPure browser flow failed", error);
-            }
-        }
-        if (settings.isSourceEnabled(HelperSettings.SOURCE_APKCUBE)) {
-            try {
-                return new ApkCubeResolver(
-                        this, request, http, output, browser).resolveWithBrowser();
-            } catch (IOException error) {
-                last = error;
-                HelperFiles.log("APKCube browser flow failed", error);
-            }
-        }
-        if (settings.isSourceEnabled(HelperSettings.SOURCE_UPTODOWN)) {
-            try {
-                return new UptodownResolver(
-                        this, request, output, browser).resolveWithBrowser();
-            } catch (IOException error) {
-                last = error;
-                HelperFiles.log("Uptodown browser flow failed", error);
             }
         }
         throw new IOException("Browser verification could not find the APK"
@@ -240,7 +293,15 @@ final class DownloadOrchestrator {
             }
             try {
                 HelperFiles.log("Trying manual link " + link);
-                Staged staged = handleUrl(link, "Manual link");
+                Staged staged;
+                if (isSupportedPageHost(link)) {
+                    staged = handleUrl(link, "Manual link");
+                } else {
+                    // Manual links may redirect to a CDN or use a path without
+                    // a file extension (for example telegram.org/dl/android/apk).
+                    // Download directly and let ApkValidator verify the content.
+                    staged = stageFromUrl(link, null, "Manual link");
+                }
                 if (staged != null) {
                     return staged;
                 }
@@ -255,6 +316,20 @@ final class DownloadOrchestrator {
             throw last;
         }
         throw new IOException("No valid manual links configured");
+    }
+
+    private static boolean isSupportedPageHost(String url) {
+        String host = Http.hostOf(url);
+        return Http.isHost(host, "apkmirror.com")
+                || Http.isHost(host, "apkpure.com")
+                || Http.isHost(host, "apkcube.com")
+                || Http.isHost(host, "uptodown.com")
+                || Http.isHost(host, "aptoide.com")
+                || Http.isHost(host, "appteka.store")
+                || Http.isHost(host, "f-droid.org")
+                || Http.isHost(host, "github.com")
+                || Http.isHost(host, "gitlab.com")
+                || Http.isHost(host, "codeberg.org");
     }
 
     private static String sourceKeyFor(String label) {

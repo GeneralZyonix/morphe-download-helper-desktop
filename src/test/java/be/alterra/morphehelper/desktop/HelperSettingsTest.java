@@ -55,6 +55,7 @@ public class HelperSettingsTest {
         assertEquals("", settings.githubToken);
         assertTrue(settings.githubPinnedRepos.isEmpty());
         assertFalse(settings.hasGithubToken());
+        assertEquals("", settings.installDir);
     }
 
     @Test
@@ -79,6 +80,7 @@ public class HelperSettingsTest {
         settings.manualLinks.add("https://example.test/app.apk");
         settings.githubToken = "ghp_test_token";
         settings.githubPinnedRepos.add("owner/repo");
+        settings.installDir = " C:\\Custom\\MorpheHelper ";
         settings.save();
 
         HelperSettings loaded = HelperSettings.load();
@@ -107,6 +109,19 @@ public class HelperSettingsTest {
         assertEquals("ghp_test_token", loaded.githubToken);
         assertTrue(loaded.hasGithubToken());
         assertEquals("owner/repo", loaded.githubPinnedRepos.get(0));
+        assertEquals("C:\\Custom\\MorpheHelper", loaded.installDir);
+    }
+
+    @Test
+    public void installDirIsReplacedAndResetWithDefaults() {
+        HelperSettings settings = HelperSettings.defaults();
+        settings.installDir = "C:\\Custom\\MorpheHelper";
+        HelperSettings imported = HelperSettings.defaults();
+        imported.installDir = "/opt/morphe-helper";
+        settings.replaceWith(imported);
+        assertEquals("/opt/morphe-helper", settings.installDir);
+        settings.resetToDefaults();
+        assertEquals("", settings.installDir);
     }
 
     @Test

@@ -17,8 +17,10 @@ public final class Main {
 
     static int run(String[] args) {
         try {
+            System.setProperty("awt.useSystemAAFontSettings", "on");
+            System.setProperty("swing.aatext", "true");
+            System.setProperty("sun.java2d.uiScale.enabled", "true");
             if (args == null || args.length == 0) {
-                System.setProperty("awt.useSystemAAFontSettings", "on");
                 SettingsWindow.open(HelperSettings.load());
                 return 0;
             }

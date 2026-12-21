@@ -104,6 +104,36 @@ public class UpdateAndInstallTest {
     }
 
     @Test
+    public void installsJarIntoConfiguredCustomFolder() throws Exception {
+        File source = new File(workDir, "source.jar");
+        byte[] content = "custom folder helper jar".getBytes(StandardCharsets.UTF_8);
+        Files.write(source.toPath(), content);
+        HelperSettings settings = HelperSettings.defaults();
+        File customDir = new File(workDir, "custom-install");
+        settings.installDir = customDir.getAbsolutePath();
+
+        File installed = AppInstaller.installJar(source, "0.2.0", true, false, settings);
+
+        assertEquals(new File(customDir, "MorpheDownloadHelperDesktop-v0.2.0.jar")
+                .getAbsoluteFile(), installed.getAbsoluteFile());
+        assertArrayEquals(content, Files.readAllBytes(installed.toPath()));
+        assertTrue(new File(customDir, DesktopShortcut.WINDOWS_LAUNCHER).isFile());
+        assertTrue(new File(customDir, DesktopShortcut.MAC_LAUNCHER).isFile());
+        assertTrue(new File(customDir, DesktopShortcut.LINUX_LAUNCHER).isFile());
+        File registration = new File(workDir, "helpers/be.alterra.morphehelper.desktop.json");
+        JSONObject json = new JSONObject(new String(
+                Files.readAllBytes(registration.toPath()), StandardCharsets.UTF_8));
+        assertEquals(installed.getAbsolutePath(),
+                json.optJSONObject("launch").optString("path"));
+
+        assertEquals(customDir.getAbsoluteFile(),
+                AppInstaller.resolveInstallDir(settings).getAbsoluteFile());
+        settings.installDir = "";
+        assertEquals(new File(workDir, "install").getAbsoluteFile(),
+                AppInstaller.resolveInstallDir(settings).getAbsoluteFile());
+    }
+
+    @Test
     public void installingSameFileDoesNotDestructivelyCopy() throws Exception {
         File source = new File(workDir, "source.jar");
         Files.write(source.toPath(), "abc".getBytes(StandardCharsets.UTF_8));

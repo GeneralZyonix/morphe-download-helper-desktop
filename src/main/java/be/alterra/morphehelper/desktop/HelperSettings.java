@@ -50,6 +50,7 @@ final class HelperSettings {
     String virusTotalApiKey = "";
     boolean virusTotalUploadUnknown = false;
     String uiLanguage = "system";
+    String installDir = "";
 
     private HelperSettings() {
     }
@@ -131,6 +132,7 @@ final class HelperSettings {
                 "virusTotalUploadUnknown", settings.virusTotalUploadUnknown);
         settings.uiLanguage = normalizeLanguage(
                 root.optString("uiLanguage", settings.uiLanguage));
+        settings.installDir = root.optString("installDir", "").trim();
         JSONArray manual = root.optJSONArray("manualLinks");
         if (manual != null) {
             for (int i = 0; i < manual.length(); i++) {
@@ -170,6 +172,7 @@ final class HelperSettings {
         root.put("manualLinks", new JSONArray(manualLinks));
         root.put("githubToken", githubToken == null ? "" : githubToken.trim());
         root.put("githubPinnedRepos", new JSONArray(githubPinnedRepos));
+        root.put("installDir", installDir == null ? "" : installDir.trim());
         return root.toString(2);
     }
 
@@ -207,6 +210,7 @@ final class HelperSettings {
         for (String repo : other.githubPinnedRepos) {
             addUnique(githubPinnedRepos, normalizePinnedRepo(repo));
         }
+        installDir = other.installDir == null ? "" : other.installDir.trim();
     }
 
     private static void addUnique(List<String> target, String value) {

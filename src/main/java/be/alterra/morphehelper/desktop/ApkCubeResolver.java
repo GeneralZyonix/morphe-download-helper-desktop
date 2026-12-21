@@ -50,7 +50,6 @@ final class ApkCubeResolver {
         if (browser == null) {
             throw new IOException("APKCube requires the browser session");
         }
-        browser.setMobileEmulation(true);
         browser.setNavigationGuard("apkcube.com", "apkcf.com",
                 "cloudflarestorage.com", "r2.dev", "challenges.cloudflare.com");
         try {
@@ -80,7 +79,6 @@ final class ApkCubeResolver {
         } finally {
             try {
                 browser.setNavigationGuard();
-                browser.setMobileEmulation(false);
             } catch (Exception ignored) {
             }
         }
@@ -173,7 +171,7 @@ final class ApkCubeResolver {
                     + "return 'done';})()").equals("waiting");
             HelperFiles.log("APKCube verification result: " + state);
             if (!stillWaiting) {
-                long tokenDeadline = System.currentTimeMillis() + 20_000L;
+                long tokenDeadline = System.currentTimeMillis() + 30_000L;
                 boolean progressShown = false;
                 while (System.currentTimeMillis() < tokenDeadline) {
                     sleepQuietly(500);
@@ -183,27 +181,122 @@ final class ApkCubeResolver {
                             + "var t=document.querySelector('input[name=cf-turnstile-response]');"
                             + "return 'turnstile token=' + (t?t.value.length:0);})()");
                     if (tokenInfo != null && tokenInfo.startsWith("no-turnstile")) {
-                        HelperFiles.log("APKCube " + tokenInfo);
+                        String dialogText = session.evaluate("(function(){"
+                                + "var d=document.querySelector('[role=dialog]');"
+                                + "return (d?d.innerText:document.body?document.body.innerText:'')"
+                                + ".replace(/\\s+/g,' ').slice(0,300);})()");
+                        String pageText = dialogText == null ? "" : dialogText;
+                        HelperFiles.log("APKCube verification widget disappeared; page="
+                                + pageText);
+                        if (pageText.matches("(?is).*(fout|probeer opnieuw|try again"
+                                + "|retry|verificatie kon niet|verification failed"
+                                + "|error 600|\\berror\\b).*")) {
+                            throw new IOException("APKCube verification could not be loaded");
+                        }
+                        waitForPostVerification(session);
+                        clickBundleDownload(session);
                         return;
                     }
                     if (tokenInfo != null && !tokenInfo.contains("token=0")) {
                         HelperFiles.log("APKCube " + tokenInfo);
+                        waitForPostVerification(session);
+                        clickBundleDownload(session);
                         return;
+                    }
+                    String errorState = session.evaluate("(function(){"
+                            + "var d=document.querySelector('[role=dialog]');"
+                            + "var t=d?(d.innerText||''):'';"
+                            + "if(/fout|probeer opnieuw|try again|retry|error/i.test(t)){"
+                            + "return 'error';}return '';})()");
+                    if ("error".equals(errorState)) {
+                        HelperFiles.log("APKCube verification failed with a page error");
+                        throw new IOException("APKCube verification failed (Cloudflare/Turnstile error)");
                     }
                     if (!progressShown) {
                         progressShown = true;
                         HelperFiles.log("APKCube " + (tokenInfo == null
                                 ? "turnstile pending" : tokenInfo));
                         output.progress(null, null,
-                                "Complete the Cloudflare check in the browser window if shown");
+                                "Waiting for APKCube verification to finish");
                     }
                 }
                 HelperFiles.log("APKCube Turnstile was not completed in time");
-                throw new IOException("APKCube Turnstile verification was not completed");
+                throw new IOException("APKCube Turnstile verification timed out");
             }
             sleepQuietly(500);
         }
         throw new IOException("APKCube hold verification was not accepted");
+    }
+
+    private void waitForPostVerification(BrowserSession session) throws IOException {
+        long deadline = System.currentTimeMillis() + 8_000L;
+        while (System.currentTimeMillis() < deadline) {
+            sleepQuietly(250);
+            String state = session.evaluate("(function(){"
+                    + "var d=document.querySelector('[role=dialog]');"
+                    + "var text=d?(d.innerText||''):(document.body?document.body.innerText:'');"
+                    + "return text.replace(/\\s+/g,' ').slice(0,280);})()");
+            if (state == null) {
+                continue;
+            }
+            String lower = state.toLowerCase(java.util.Locale.US);
+            if (lower.matches("(?s).*(mislukt|probeer|opnieuw|ging iets mis|verlopen"
+                    + "|te veel|niet meer beschikbaar|kon niet worden geladen"
+                    + "|failed|error|try again|expired|too many|unavailable"
+                    + "|rate limit|captcha).*")) {
+                HelperFiles.log("APKCube verification was rejected: " + state);
+                throw new IOException("APKCube verification was rejected: " + state);
+            }
+            if (lower.contains("voorbereid") || lower.contains("preparing")
+                    || lower.contains("download is gestart") || lower.contains("download started")) {
+                HelperFiles.log("APKCube page accepted verification: " + state);
+                return;
+            }
+            String bundleDialog = session.evaluate("document.querySelector("
+                    + "'[role=dialog] input[name=bundle-files-mode]') ? 'ready' : ''");
+            if ("ready".equals(bundleDialog)) {
+                HelperFiles.log("APKCube bundle dialog is ready");
+                return;
+            }
+        }
+    }
+
+    private boolean clickBundleDownload(BrowserSession session) throws IOException {
+        for (int attempt = 0; attempt < 48; attempt++) {
+            String info = session.evaluate("(function(){"
+                    + "var d=document.querySelector('[role=dialog]');"
+                    + "if(!d)return '';"
+                    + "var bs=d.querySelectorAll('button');"
+                    + "for(var i=0;i<bs.length;i++){"
+                    + "var tx=((bs[i].textContent||'')+' '+(bs[i].getAttribute('aria-label')||''))"
+                    + ".replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "if(tx.indexOf('sluiten')>=0||tx.indexOf('close')>=0)continue;"
+                    + "var isPkg=tx.indexOf('apks')>=0||tx.indexOf('xapk')>=0||tx.indexOf('apk')>=0;"
+                    + "var isDownload=tx.indexOf('download')>=0||tx.indexOf('descargar')>=0"
+                    + "||tx.indexOf('telecharger')>=0||tx.indexOf('t\\u00e9l\\u00e9charger')>=0"
+                    + "||tx.indexOf('herunterladen')>=0||tx.indexOf('indir')>=0;"
+                    + "if(!isPkg||!isDownload)continue;"
+                    + "var r=bs[i].getBoundingClientRect();"
+                    + "if(r.width<=0||r.height<=0)continue;"
+                    + "if(r.top<0||r.bottom>window.innerHeight){"
+                    + "window.scrollTo({top:Math.max(0,window.scrollY+r.top-250),behavior:'instant'});"
+                    + "return '';}"
+                    + "return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2,"
+                    + "text:tx.slice(0,80)});}"
+                    + "return '';})()");
+            if (info != null && !info.isEmpty()) {
+                org.json.JSONObject click = new org.json.JSONObject(info);
+                HelperFiles.log("APKCube bundle download click at "
+                        + click.optDouble("x") + "," + click.optDouble("y")
+                        + " (" + click.optString("text") + ")");
+                session.clickAt(click.getDouble("x"), click.getDouble("y"));
+                sleepQuietly(600);
+                return true;
+            }
+            sleepQuietly(250);
+        }
+        HelperFiles.log("APKCube bundle download button was not found");
+        return false;
     }
 
     private void dismissConsent(BrowserSession session) throws IOException {

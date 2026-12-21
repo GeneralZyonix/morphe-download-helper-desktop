@@ -106,5 +106,11 @@ public class MessagesTest {
         Messages.configure("en");
         assertEquals("1 file  \u00b7  4 MB", Messages.t("cache.stats.one", 1, "4 MB"));
         assertEquals("Morphe Download Helper", Messages.t("app.title"));
+        assertEquals("Home", Messages.t("nav.home"));
+        assertEquals("Sources", Messages.t("nav.sources"));
+        assertEquals("Downloads", Messages.t("nav.downloads"));
+        assertEquals("Settings", Messages.t("nav.settings"));
+        assertEquals("Installation", Messages.t("settings.install.title"));
+        assertEquals("Use default", Messages.t("install.defaultFolder"));
     }
 }

@@ -40,16 +40,35 @@ final class AppInstaller {
         return new File(dataHome, "morphe-download-helper-desktop");
     }
 
-    static File installRunningJar(boolean createShortcut) throws IOException {
+    static File resolveInstallDir(HelperSettings settings) {
+        if (settings != null && settings.installDir != null
+                && !settings.installDir.trim().isEmpty()) {
+            return new File(settings.installDir.trim());
+        }
+        return installDir();
+    }
+
+    static File installRunningJar(HelperSettings settings, boolean createShortcut)
+            throws IOException {
         File jar = Registration.runningJar();
         if (jar == null) {
             throw new IOException("Run the packaged helper jar to install the app.");
         }
-        return installJar(jar, BuildInfo.version(), true, createShortcut);
+        return installJar(jar, BuildInfo.version(), true, createShortcut, settings);
+    }
+
+    static File installRunningJar(boolean createShortcut) throws IOException {
+        return installRunningJar(null, createShortcut);
     }
 
     static File installJar(File sourceJar, String version, boolean register,
                            boolean createShortcut) throws IOException {
+        return installJar(sourceJar, version, register, createShortcut, null);
+    }
+
+    static File installJar(File sourceJar, String version, boolean register,
+                           boolean createShortcut, HelperSettings settings)
+            throws IOException {
         if (sourceJar == null || !sourceJar.isFile()) {
             throw new IOException("Helper jar is missing");
         }
@@ -60,7 +79,7 @@ final class AppInstaller {
         if (cleanVersion.isEmpty()) {
             cleanVersion = BuildInfo.version();
         }
-        File dir = installDir();
+        File dir = resolveInstallDir(settings);
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("Could not create install folder " + dir);
         }
