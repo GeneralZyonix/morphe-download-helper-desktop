@@ -15,20 +15,27 @@ import java.util.Set;
 /** Persistent user settings for the desktop helper. */
 final class HelperSettings {
 
+    static final String SOURCE_MANUAL = "manual";
     static final String SOURCE_MORPHE = "morphe";
     static final String SOURCE_APKMIRROR = "apkmirror";
     static final String SOURCE_APKPURE = "apkpure";
     static final String SOURCE_APKCUBE = "apkcube";
+    static final String SOURCE_APTOIDE = "aptoide";
+    static final String SOURCE_APPTEKA = "appteka";
     static final String SOURCE_UPTODOWN = "uptodown";
     static final String SOURCE_FDROID = "fdroid";
     static final String SOURCE_GITHUB = "github";
 
     static final List<String> ALL_SOURCES = Arrays.asList(
-            SOURCE_MORPHE, SOURCE_APKMIRROR, SOURCE_APKPURE, SOURCE_APKCUBE,
-            SOURCE_UPTODOWN, SOURCE_FDROID, SOURCE_GITHUB);
+            SOURCE_MANUAL, SOURCE_MORPHE, SOURCE_APKMIRROR, SOURCE_APKPURE,
+            SOURCE_APKCUBE, SOURCE_APTOIDE, SOURCE_APPTEKA, SOURCE_UPTODOWN,
+            SOURCE_FDROID, SOURCE_GITHUB);
 
     final List<String> sourceOrder = new ArrayList<>(ALL_SOURCES);
     final Set<String> disabledSources = new LinkedHashSet<>();
+    final List<String> manualLinks = new ArrayList<>();
+    String githubToken = "";
+    final List<String> githubPinnedRepos = new ArrayList<>();
     boolean multiConnectionDownloads = true;
     int maxConnections = 4;
     boolean browserVerification = true;
@@ -124,6 +131,20 @@ final class HelperSettings {
                 "virusTotalUploadUnknown", settings.virusTotalUploadUnknown);
         settings.uiLanguage = normalizeLanguage(
                 root.optString("uiLanguage", settings.uiLanguage));
+        JSONArray manual = root.optJSONArray("manualLinks");
+        if (manual != null) {
+            for (int i = 0; i < manual.length(); i++) {
+                addUnique(settings.manualLinks, normalizeManualLink(manual.optString(i, "")));
+            }
+        }
+        settings.githubToken = root.optString("githubToken", "").trim();
+        JSONArray pinned = root.optJSONArray("githubPinnedRepos");
+        if (pinned != null) {
+            for (int i = 0; i < pinned.length(); i++) {
+                addUnique(settings.githubPinnedRepos,
+                        normalizePinnedRepo(pinned.optString(i, "")));
+            }
+        }
         return settings;
     }
 
@@ -146,6 +167,9 @@ final class HelperSettings {
         root.put("virusTotalApiKey", virusTotalApiKey == null ? "" : virusTotalApiKey.trim());
         root.put("virusTotalUploadUnknown", virusTotalUploadUnknown);
         root.put("uiLanguage", normalizeLanguage(uiLanguage));
+        root.put("manualLinks", new JSONArray(manualLinks));
+        root.put("githubToken", githubToken == null ? "" : githubToken.trim());
+        root.put("githubPinnedRepos", new JSONArray(githubPinnedRepos));
         return root.toString(2);
     }
 
@@ -174,6 +198,73 @@ final class HelperSettings {
                 ? "" : other.virusTotalApiKey.trim();
         virusTotalUploadUnknown = other.virusTotalUploadUnknown;
         uiLanguage = normalizeLanguage(other.uiLanguage);
+        manualLinks.clear();
+        for (String link : other.manualLinks) {
+            addUnique(manualLinks, normalizeManualLink(link));
+        }
+        githubToken = other.githubToken == null ? "" : other.githubToken.trim();
+        githubPinnedRepos.clear();
+        for (String repo : other.githubPinnedRepos) {
+            addUnique(githubPinnedRepos, normalizePinnedRepo(repo));
+        }
+    }
+
+    private static void addUnique(List<String> target, String value) {
+        if (value != null && !value.isEmpty() && !target.contains(value)) {
+            target.add(value);
+        }
+    }
+
+    static String normalizeManualLink(String value) {
+        String text = value == null ? "" : value.trim();
+        if (text.startsWith("//")) {
+            text = "https:" + text;
+        }
+        String lower = text.toLowerCase(Locale.US);
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            return text;
+        }
+        return "";
+    }
+
+    /** Parses one manual URL per line, dropping blanks, duplicates, and non-HTTP lines. */
+    static List<String> parseManualLinks(String text) {
+        List<String> result = new ArrayList<>();
+        if (text == null) {
+            return result;
+        }
+        for (String line : text.split("\\r?\\n")) {
+            addUnique(result, normalizeManualLink(line));
+        }
+        return result;
+    }
+
+    static String normalizePinnedRepo(String value) {
+        String text = value == null ? "" : value.trim();
+        if (text.isEmpty() || text.contains(" ") || text.contains("\t")) {
+            return "";
+        }
+        ReleaseRepo repo = ReleaseRepo.parse(text);
+        if (repo == null || repo.kind != ReleaseRepo.Kind.GITHUB) {
+            return "";
+        }
+        return repo.canonical;
+    }
+
+    /** Parses one owner/repo or GitHub URL per line, dropping invalid/duplicate entries. */
+    static List<String> parsePinnedRepos(String text) {
+        List<String> result = new ArrayList<>();
+        if (text == null) {
+            return result;
+        }
+        for (String line : text.split("\\r?\\n")) {
+            addUnique(result, normalizePinnedRepo(line));
+        }
+        return result;
+    }
+
+    boolean hasGithubToken() {
+        return githubToken != null && !githubToken.trim().isEmpty();
     }
 
     static String normalizeLanguage(String value) {
@@ -238,6 +329,8 @@ final class HelperSettings {
 
     static String displayName(String key) {
         switch (key) {
+            case SOURCE_MANUAL:
+                return Messages.t("source.manual.name");
             case SOURCE_MORPHE:
                 return Messages.t("source.morphe.name");
             case SOURCE_APKMIRROR:
@@ -246,6 +339,10 @@ final class HelperSettings {
                 return Messages.t("source.apkpure.name");
             case SOURCE_APKCUBE:
                 return Messages.t("source.apkcube.name");
+            case SOURCE_APTOIDE:
+                return Messages.t("source.aptoide.name");
+            case SOURCE_APPTEKA:
+                return Messages.t("source.appteka.name");
             case SOURCE_UPTODOWN:
                 return Messages.t("source.uptodown.name");
             case SOURCE_FDROID:
@@ -259,6 +356,8 @@ final class HelperSettings {
 
     static String description(String key) {
         switch (key) {
+            case SOURCE_MANUAL:
+                return Messages.t("source.manual.desc");
             case SOURCE_MORPHE:
                 return Messages.t("source.morphe.desc");
             case SOURCE_APKMIRROR:
@@ -267,6 +366,10 @@ final class HelperSettings {
                 return Messages.t("source.apkpure.desc");
             case SOURCE_APKCUBE:
                 return Messages.t("source.apkcube.desc");
+            case SOURCE_APTOIDE:
+                return Messages.t("source.aptoide.desc");
+            case SOURCE_APPTEKA:
+                return Messages.t("source.appteka.desc");
             case SOURCE_UPTODOWN:
                 return Messages.t("source.uptodown.desc");
             case SOURCE_FDROID:

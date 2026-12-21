@@ -145,12 +145,24 @@ final class HelperFiles {
     }
 
     static String sha256(File file) {
+        return digest(file, "SHA-256");
+    }
+
+    static String sha1(File file) {
+        return digest(file, "SHA-1");
+    }
+
+    static String md5(File file) {
+        return digest(file, "MD5");
+    }
+
+    private static String digest(File file, String algorithm) {
         if (file == null || !file.isFile()) {
             return "";
         }
         try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
             java.security.MessageDigest digest =
-                    java.security.MessageDigest.getInstance("SHA-256");
+                    java.security.MessageDigest.getInstance(algorithm);
             byte[] buffer = new byte[64 * 1024];
             int read;
             while ((read = input.read(buffer)) != -1) {

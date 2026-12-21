@@ -299,9 +299,13 @@ final class ApkPureResolver {
     }
 
     private String triggerScript() {
-        String marker = request.prefersSplitArchive() ? "/XAPK/" : "/APK/";
-        String wantedPackage = request.packageName == null
-                ? "" : request.packageName.toLowerCase(Locale.US);
+        return clickFallbackScript(request.packageName, request.prefersSplitArchive());
+    }
+
+    static String clickFallbackScript(String packageName, boolean prefersSplit) {
+        String marker = prefersSplit ? "/XAPK/" : "/APK/";
+        String wantedPackage = packageName == null
+                ? "" : packageName.toLowerCase(Locale.US);
         return "(function(){"
                 + "var pkg=" + JSONObject.quote(wantedPackage) + ";"
                 + "var n=0;var t=setInterval(function(){n++;"

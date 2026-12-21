@@ -21,10 +21,13 @@ final class GitHubResolver {
             throw new IOException("No version supplied for automatic GitHub search");
         }
         boolean allowPlain = !request.prefersSplitArchive();
+        HelperSettings settings = orchestrator.settings();
         List<GitHubReleaseResolver.Candidate> candidates =
                 GitHubReleaseResolver.search(
                         request.appName, request.packageName, request.versionName,
-                        request.fileType, request.supportedAbis, allowPlain);
+                        request.fileType, request.supportedAbis, allowPlain,
+                        settings == null ? null : settings.githubToken,
+                        settings == null ? null : settings.githubPinnedRepos);
         if (candidates.isEmpty()) {
             throw new IOException("No matching GitHub release asset");
         }
@@ -52,10 +55,12 @@ final class GitHubResolver {
             throw new IOException("Invalid repository");
         }
         boolean allowPlain = !request.prefersSplitArchive();
+        HelperSettings settings = orchestrator.settings();
         List<GitHubReleaseResolver.Candidate> candidates =
                 GitHubReleaseResolver.findInRepo(repo.canonical,
                         request.versionName, request.fileType,
-                        request.supportedAbis, "", allowPlain);
+                        request.supportedAbis, "", allowPlain,
+                        settings == null ? null : settings.githubToken);
         if (candidates.isEmpty()) {
             throw new IOException("No matching release asset in " + repo.displayName());
         }

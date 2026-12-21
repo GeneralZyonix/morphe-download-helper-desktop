@@ -51,6 +51,10 @@ public class HelperSettingsTest {
         assertFalse(settings.virusTotalUploadUnknown);
         assertEquals("system", settings.uiLanguage);
         assertFalse(settings.hasVirusTotalKey());
+        assertTrue(settings.manualLinks.isEmpty());
+        assertEquals("", settings.githubToken);
+        assertTrue(settings.githubPinnedRepos.isEmpty());
+        assertFalse(settings.hasGithubToken());
     }
 
     @Test
@@ -72,6 +76,9 @@ public class HelperSettingsTest {
         settings.virusTotalApiKey = " key-123 ";
         settings.virusTotalUploadUnknown = true;
         settings.uiLanguage = "nl";
+        settings.manualLinks.add("https://example.test/app.apk");
+        settings.githubToken = "ghp_test_token";
+        settings.githubPinnedRepos.add("owner/repo");
         settings.save();
 
         HelperSettings loaded = HelperSettings.load();
@@ -95,6 +102,36 @@ public class HelperSettingsTest {
         assertTrue(loaded.virusTotalUploadUnknown);
         assertEquals("nl", loaded.uiLanguage);
         assertTrue(loaded.virusTotalActive());
+        assertEquals(1, loaded.manualLinks.size());
+        assertEquals("https://example.test/app.apk", loaded.manualLinks.get(0));
+        assertEquals("ghp_test_token", loaded.githubToken);
+        assertTrue(loaded.hasGithubToken());
+        assertEquals("owner/repo", loaded.githubPinnedRepos.get(0));
+    }
+
+    @Test
+    public void parsesManualLinksAndPinnedReposAndDropsInvalidLines() {
+        java.util.List<String> links = HelperSettings.parseManualLinks(
+                " https://example.test/a.apk \nftp://bad/a.apk\n//cdn.test/b.xapk\nhttps://example.test/a.apk\n");
+        assertEquals(2, links.size());
+        assertEquals("https://example.test/a.apk", links.get(0));
+        assertEquals("https://cdn.test/b.xapk", links.get(1));
+        java.util.List<String> repos = HelperSettings.parsePinnedRepos(
+                "owner/repo\nhttps://github.com/foo/bar\nnot a repo\nhttps://gitlab.com/x/y\nowner/repo\n");
+        assertEquals(2, repos.size());
+        assertEquals("owner/repo", repos.get(0));
+        assertEquals("foo/bar", repos.get(1));
+    }
+
+    @Test
+    public void newSourcesAreInDefaultsAndDisplayNamesExist() {
+        assertTrue(HelperSettings.ALL_SOURCES.contains(HelperSettings.SOURCE_MANUAL));
+        assertTrue(HelperSettings.ALL_SOURCES.contains(HelperSettings.SOURCE_APTOIDE));
+        assertTrue(HelperSettings.ALL_SOURCES.contains(HelperSettings.SOURCE_APPTEKA));
+        for (String source : HelperSettings.ALL_SOURCES) {
+            assertFalse(HelperSettings.displayName(source).isEmpty());
+            assertFalse(HelperSettings.description(source).isEmpty());
+        }
     }
 
     @Test

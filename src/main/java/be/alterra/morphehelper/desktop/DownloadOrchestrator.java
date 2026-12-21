@@ -55,6 +55,10 @@ final class DownloadOrchestrator {
         this.stagingDir = new File(requestDir, "helper-work");
     }
 
+    HelperSettings settings() {
+        return settings;
+    }
+
     Staged resolve() throws IOException {
         if (!stagingDir.isDirectory() && !stagingDir.mkdirs()) {
             throw new IOException("Could not create helper work folder " + stagingDir);
@@ -81,6 +85,8 @@ final class DownloadOrchestrator {
 
     private Staged tryConfiguredSource(String source) {
         switch (source) {
+            case HelperSettings.SOURCE_MANUAL:
+                return trySource("Manual link", () -> tryManualLinks());
             case HelperSettings.SOURCE_MORPHE: {
                 Staged staged = trySource("Morphe link", () -> tryMorpheWebSearch());
                 if (staged == null) {
@@ -99,6 +105,12 @@ final class DownloadOrchestrator {
                 return trySource("APKCube",
                         () -> new ApkCubeResolver(
                                 this, request, http, output, null).resolve());
+            case HelperSettings.SOURCE_APTOIDE:
+                return trySource("Aptoide",
+                        () -> new AptoideResolver(this, request, http, output).resolve());
+            case HelperSettings.SOURCE_APPTEKA:
+                return trySource("Appteka",
+                        () -> new ApptekaResolver(this, request, http, output).resolve());
             case HelperSettings.SOURCE_UPTODOWN:
                 return trySource("Uptodown",
                         () -> new UptodownResolver(this, request, output, null).resolve());
@@ -214,9 +226,43 @@ final class DownloadOrchestrator {
                 ? "" : ": " + last.getMessage()), last);
     }
 
+    private Staged tryManualLinks() throws IOException {
+        if (settings.manualLinks.isEmpty()) {
+            HelperFiles.log("Manual links: none configured");
+            return null;
+        }
+        output.progress(null, null, "Trying manual links");
+        IOException last = null;
+        for (String raw : settings.manualLinks) {
+            String link = HelperSettings.normalizeManualLink(raw);
+            if (link.isEmpty()) {
+                continue;
+            }
+            try {
+                HelperFiles.log("Trying manual link " + link);
+                Staged staged = handleUrl(link, "Manual link");
+                if (staged != null) {
+                    return staged;
+                }
+            } catch (Exception error) {
+                last = error instanceof IOException
+                        ? (IOException) error
+                        : new IOException(error.getMessage(), error);
+                HelperFiles.log("Manual link failed: " + link, error);
+            }
+        }
+        if (last != null) {
+            throw last;
+        }
+        throw new IOException("No valid manual links configured");
+    }
+
     private static String sourceKeyFor(String label) {
         if (label == null) {
             return null;
+        }
+        if (label.startsWith("Manual")) {
+            return HelperSettings.SOURCE_MANUAL;
         }
         if (label.startsWith("Morphe")) {
             return HelperSettings.SOURCE_MORPHE;
@@ -229,6 +275,12 @@ final class DownloadOrchestrator {
         }
         if (label.startsWith("APKCube")) {
             return HelperSettings.SOURCE_APKCUBE;
+        }
+        if (label.startsWith("Aptoide")) {
+            return HelperSettings.SOURCE_APTOIDE;
+        }
+        if (label.startsWith("Appteka")) {
+            return HelperSettings.SOURCE_APPTEKA;
         }
         if (label.startsWith("Uptodown")) {
             return HelperSettings.SOURCE_UPTODOWN;
@@ -313,7 +365,8 @@ final class DownloadOrchestrator {
         }
         String host = Http.hostOf(url);
         if (Http.isHost(host, "apkmirror.com") || Http.isHost(host, "apkpure.com")
-                || Http.isHost(host, "uptodown.com") || Http.isHost(host, "apkcube.com")) {
+                || Http.isHost(host, "uptodown.com") || Http.isHost(host, "apkcube.com")
+                || Http.isHost(host, "aptoide.com") || Http.isHost(host, "appteka.store")) {
             if (!browserCandidates.contains(url)) {
                 browserCandidates.add(url);
             }
@@ -350,6 +403,12 @@ final class DownloadOrchestrator {
         if (Http.isHost(host, "apkcube.com")) {
             return new ApkCubeResolver(this, request, http, output, browser).resolve();
         }
+        if (Http.isHost(host, "aptoide.com")) {
+            return new AptoideResolver(this, request, http, output).resolve();
+        }
+        if (Http.isHost(host, "appteka.store")) {
+            return new ApptekaResolver(this, request, http, output).resolve();
+        }
         if (Http.isHost(host, "uptodown.com")) {
             return new UptodownResolver(this, request, output, browser).resolve();
         }
@@ -380,6 +439,7 @@ final class DownloadOrchestrator {
         return Http.isHost(host, "d.apkpure.com")
                 || Http.isHost(host, "d.apkpure.net")
                 || Http.isHost(host, "download.apkpure.com")
+                || Http.isHost(host, "pool.apk.aptoide.com")
                 || Http.isHost(host, "dw.uptodown.com")
                 || Http.isHost(host, "dw.uptodown.net")
                 || Http.isHost(host, "f-droid.org")
@@ -516,6 +576,7 @@ final class DownloadOrchestrator {
         output.progress(null, null, "Checking the file");
         try {
             ApkValidator.Result result = ApkValidator.validate(typed, request);
+            String sha256 = HelperFiles.sha256(typed);
             HelperFiles.log("Validated " + type + " from " + host
                     + ": package=" + result.metadata.packageName
                     + " version=" + result.metadata.versionName
@@ -525,7 +586,13 @@ final class DownloadOrchestrator {
                     + " requestedCodes=" + java.util.Arrays.toString(
                     request.validationCodes())
                     + " size=" + typed.length()
-                    + " sha256=" + HelperFiles.sha256(typed));
+                    + " md5=" + HelperFiles.md5(typed)
+                    + " sha1=" + HelperFiles.sha1(typed)
+                    + " sha256=" + sha256);
+            ApkSignatureInspector.SignatureInfo signature =
+                    ApkSignatureInspector.inspect(typed);
+            HelperFiles.log("APK signature from " + host + ": "
+                    + signature.summary());
         } catch (IOException error) {
             HelperFiles.log("Rejected " + type + " from " + host + " ("
                     + error.getClass().getSimpleName() + "): " + error.getMessage()

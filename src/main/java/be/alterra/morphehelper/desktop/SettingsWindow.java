@@ -16,6 +16,7 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
@@ -436,10 +437,9 @@ final class SettingsWindow {
         card.setLayout(new BorderLayout());
         card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
 
-        JPanel body = new JPanel();
-        body.setOpaque(false);
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-
+        JPanel heading = new JPanel();
+        heading.setOpaque(false);
+        heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
         JLabel title = new JLabel(Messages.t("general.title"));
         title.setForeground(palette.text);
         title.setFont(font(Font.BOLD, 17));
@@ -448,23 +448,34 @@ final class SettingsWindow {
         subtitle.setForeground(palette.muted);
         subtitle.setFont(font(Font.PLAIN, 11));
         subtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(title);
-        body.add(Box.createVerticalStrut(3));
-        body.add(subtitle);
-        body.add(Box.createVerticalStrut(12));
+        heading.add(title);
+        heading.add(Box.createVerticalStrut(3));
+        heading.add(subtitle);
+        heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        card.add(heading, BorderLayout.NORTH);
+
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.setFont(font(Font.BOLD, 12));
+        tabs.setBackground(palette.cardTop);
+        tabs.setForeground(palette.text);
+
+        JPanel generalTab = new JPanel();
+        generalTab.setBackground(palette.cardTop);
+        generalTab.setLayout(new BoxLayout(generalTab, BoxLayout.Y_AXIS));
+        generalTab.setBorder(BorderFactory.createEmptyBorder(12, 4, 8, 4));
 
         JLabel section = new JLabel(Messages.t("general.vtSection"));
         section.setForeground(palette.accentText);
         section.setFont(font(Font.BOLD, 12));
         section.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(section);
+        generalTab.add(section);
         JLabel explain = new JLabel("<html><body style='width: 470px'>"
                 + Messages.t("general.vtExplain") + "</body></html>");
         explain.setForeground(palette.muted);
         explain.setFont(font(Font.PLAIN, 11));
         explain.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(explain);
-        body.add(Box.createVerticalStrut(8));
+        generalTab.add(explain);
+        generalTab.add(Box.createVerticalStrut(8));
 
         final ToggleSwitch[] enableToggle = new ToggleSwitch[1];
         final ToggleSwitch[] uploadToggle = new ToggleSwitch[1];
@@ -487,8 +498,8 @@ final class SettingsWindow {
         enableToggle[0] = new ToggleSwitch(settings.virusTotalEnabled, palette);
         enableRow.add(enableToggle[0], BorderLayout.EAST);
         fixRowHeight(enableRow, 40);
-        body.add(enableRow);
-        body.add(Box.createVerticalStrut(6));
+        generalTab.add(enableRow);
+        generalTab.add(Box.createVerticalStrut(6));
 
         JPanel keyRow = new JPanel(new BorderLayout(8, 0));
         keyRow.setOpaque(false);
@@ -508,8 +519,8 @@ final class SettingsWindow {
         keyField.setToolTipText(Messages.t("general.vtStorage"));
         keyRow.add(keyField, BorderLayout.CENTER);
         fixRowHeight(keyRow, 30);
-        body.add(keyRow);
-        body.add(Box.createVerticalStrut(8));
+        generalTab.add(keyRow);
+        generalTab.add(Box.createVerticalStrut(8));
 
         JPanel uploadRow = new JPanel(new BorderLayout(10, 0));
         uploadRow.setOpaque(false);
@@ -530,21 +541,21 @@ final class SettingsWindow {
         uploadToggle[0] = new ToggleSwitch(settings.virusTotalUploadUnknown, palette);
         uploadRow.add(uploadToggle[0], BorderLayout.EAST);
         fixRowHeight(uploadRow, 40);
-        body.add(uploadRow);
-        body.add(Box.createVerticalStrut(6));
+        generalTab.add(uploadRow);
+        generalTab.add(Box.createVerticalStrut(6));
 
         JLabel note = new JLabel(Messages.t("general.vtNote"));
         note.setForeground(palette.footer);
         note.setFont(font(Font.PLAIN, 11));
         note.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(note);
-        body.add(Box.createVerticalStrut(4));
+        generalTab.add(note);
+        generalTab.add(Box.createVerticalStrut(4));
         JLabel storageNote = new JLabel(Messages.t("general.vtStorage"));
         storageNote.setForeground(palette.footer);
         storageNote.setFont(font(Font.PLAIN, 11));
         storageNote.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(storageNote);
-        body.add(Box.createVerticalStrut(12));
+        generalTab.add(storageNote);
+        generalTab.add(Box.createVerticalStrut(12));
 
         JPanel languageHeader = new JPanel();
         languageHeader.setOpaque(false);
@@ -559,8 +570,8 @@ final class SettingsWindow {
         languageHeader.add(languageTitle);
         languageHeader.add(Box.createVerticalStrut(1));
         languageHeader.add(languageDesc);
-        body.add(languageHeader);
-        body.add(Box.createVerticalStrut(6));
+        generalTab.add(languageHeader);
+        generalTab.add(Box.createVerticalStrut(6));
         JComboBox<String> languageBox = new JComboBox<>();
         for (String code : Messages.LANGUAGES) {
             languageBox.addItem(Messages.languageLabel(code));
@@ -572,9 +583,98 @@ final class SettingsWindow {
         languageBox.setFont(font(Font.PLAIN, 12));
         languageBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
         languageBox.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(languageBox);
+        generalTab.add(languageBox);
+        tabs.addTab(Messages.t("general.tab.general"), generalTab);
 
-        card.add(body, BorderLayout.CENTER);
+        JPanel sourcesTab = new JPanel();
+        sourcesTab.setBackground(palette.cardTop);
+        sourcesTab.setLayout(new BoxLayout(sourcesTab, BoxLayout.Y_AXIS));
+        sourcesTab.setBorder(BorderFactory.createEmptyBorder(12, 4, 8, 4));
+
+        JLabel manualTitle = new JLabel(Messages.t("general.manual.title"));
+        manualTitle.setForeground(palette.accentText);
+        manualTitle.setFont(font(Font.BOLD, 12));
+        manualTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(manualTitle);
+        JLabel manualDesc = new JLabel("<html><body style='width: 470px'>"
+                + Messages.t("general.manual.desc") + "</body></html>");
+        manualDesc.setForeground(palette.muted);
+        manualDesc.setFont(font(Font.PLAIN, 11));
+        manualDesc.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(manualDesc);
+        sourcesTab.add(Box.createVerticalStrut(6));
+        JTextArea manualArea = themedTextArea();
+        manualArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+        manualArea.setText(String.join("\n", settings.manualLinks));
+        JScrollPane manualScroll = new JScrollPane(manualArea);
+        manualScroll.setPreferredSize(new Dimension(490, 86));
+        manualScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 86));
+        manualScroll.setBorder(BorderFactory.createLineBorder(palette.border));
+        manualScroll.getViewport().setBackground(palette.secondary);
+        manualScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(manualScroll);
+        sourcesTab.add(Box.createVerticalStrut(12));
+
+        JLabel githubTitle = new JLabel(Messages.t("general.github.title"));
+        githubTitle.setForeground(palette.accentText);
+        githubTitle.setFont(font(Font.BOLD, 12));
+        githubTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(githubTitle);
+        sourcesTab.add(Box.createVerticalStrut(4));
+
+        JPanel tokenRow = new JPanel(new BorderLayout(8, 0));
+        tokenRow.setOpaque(false);
+        tokenRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel tokenLabel = new JLabel(Messages.t("general.githubToken"));
+        tokenLabel.setForeground(palette.muted);
+        tokenLabel.setFont(font(Font.PLAIN, 12));
+        tokenRow.add(tokenLabel, BorderLayout.WEST);
+        JPasswordField githubTokenField = new JPasswordField(settings.githubToken);
+        githubTokenField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        githubTokenField.setForeground(palette.text);
+        githubTokenField.setCaretColor(palette.text);
+        githubTokenField.setBackground(palette.secondary);
+        githubTokenField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(palette.border),
+                BorderFactory.createEmptyBorder(4, 6, 4, 6)));
+        githubTokenField.setToolTipText(Messages.t("general.githubTokenDesc"));
+        tokenRow.add(githubTokenField, BorderLayout.CENTER);
+        fixRowHeight(tokenRow, 30);
+        sourcesTab.add(tokenRow);
+        sourcesTab.add(Box.createVerticalStrut(3));
+        JLabel tokenDesc = new JLabel(Messages.t("general.githubTokenDesc"));
+        tokenDesc.setForeground(palette.footer);
+        tokenDesc.setFont(font(Font.PLAIN, 11));
+        tokenDesc.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(tokenDesc);
+        sourcesTab.add(Box.createVerticalStrut(8));
+
+        JLabel pinnedLabel = new JLabel(Messages.t("general.githubPinned"));
+        pinnedLabel.setForeground(palette.text);
+        pinnedLabel.setFont(font(Font.BOLD, 12));
+        pinnedLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(pinnedLabel);
+        JLabel pinnedDesc = new JLabel("<html><body style='width: 470px'>"
+                + Messages.t("general.githubPinnedDesc") + "</body></html>");
+        pinnedDesc.setForeground(palette.muted);
+        pinnedDesc.setFont(font(Font.PLAIN, 11));
+        pinnedDesc.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(pinnedDesc);
+        sourcesTab.add(Box.createVerticalStrut(6));
+        JTextArea pinnedArea = themedTextArea();
+        pinnedArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+        pinnedArea.setText(String.join("\n", settings.githubPinnedRepos));
+        JScrollPane pinnedScroll = new JScrollPane(pinnedArea);
+        pinnedScroll.setPreferredSize(new Dimension(490, 86));
+        pinnedScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 86));
+        pinnedScroll.setBorder(BorderFactory.createLineBorder(palette.border));
+        pinnedScroll.getViewport().setBackground(palette.secondary);
+        pinnedScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sourcesTab.add(pinnedScroll);
+        tabs.addTab(Messages.t("general.tab.sources"), sourcesTab);
+
+        tabs.setPreferredSize(new Dimension(520, 360));
+        card.add(tabs, BorderLayout.CENTER);
 
         JPanel buttons = new JPanel(new BorderLayout());
         buttons.setOpaque(false);
@@ -597,6 +697,12 @@ final class SettingsWindow {
             settings.uiLanguage = HelperSettings.normalizeLanguage(
                     languageIndex >= 0 && languageIndex < Messages.LANGUAGES.size()
                             ? Messages.LANGUAGES.get(languageIndex) : "system");
+            settings.manualLinks.clear();
+            settings.manualLinks.addAll(HelperSettings.parseManualLinks(manualArea.getText()));
+            settings.githubToken = new String(githubTokenField.getPassword()).trim();
+            settings.githubPinnedRepos.clear();
+            settings.githubPinnedRepos.addAll(
+                    HelperSettings.parsePinnedRepos(pinnedArea.getText()));
             Messages.configure(settings.uiLanguage);
             try {
                 settings.save();
@@ -950,6 +1056,8 @@ final class SettingsWindow {
         status.addActionListener(e -> showSourceStatusDialog());
         ThemedMenuItem log = new ThemedMenuItem(Messages.t("menu.viewLog"), palette);
         log.addActionListener(e -> showLogDialog());
+        ThemedMenuItem inspect = new ThemedMenuItem(Messages.t("menu.inspectApk"), palette);
+        inspect.addActionListener(e -> showInspectApkDialog());
         ThemedMenuItem updates = new ThemedMenuItem(Messages.t("menu.updates"), palette);
         updates.addActionListener(e -> showUpdateDialog());
         ThemedMenuItem installer = new ThemedMenuItem(Messages.t("menu.install"), palette);
@@ -968,6 +1076,7 @@ final class SettingsWindow {
         menu.add(appearance);
         menu.add(status);
         menu.add(log);
+        menu.add(inspect);
         menu.add(new ThemedSeparator(palette));
         menu.add(updates);
         menu.add(installer);
@@ -1046,6 +1155,143 @@ final class SettingsWindow {
         dialog.pack();
         dialog.setLocationRelativeTo(frame);
         dialog.setVisible(true);
+    }
+
+    private void showInspectApkDialog() {
+        JDialog dialog = new JDialog(frame, Messages.t("inspect.title"), true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setResizable(false);
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(palette.bgTop);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
+                palette.border, 16, true);
+        card.setLayout(new BorderLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        JPanel header = new JPanel();
+        header.setOpaque(false);
+        header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
+        JLabel title = new JLabel(Messages.t("inspect.title"));
+        title.setForeground(palette.text);
+        title.setFont(font(Font.BOLD, 16));
+        JLabel explain = new JLabel("<html><body style='width: 620px'>"
+                + Messages.t("inspect.explain") + "</body></html>");
+        explain.setForeground(palette.muted);
+        explain.setFont(font(Font.PLAIN, 11));
+        explain.setBorder(BorderFactory.createEmptyBorder(3, 0, 8, 0));
+        header.add(title);
+        header.add(explain);
+        card.add(header, BorderLayout.NORTH);
+        JTextArea area = themedTextArea();
+        area.setEditable(false);
+        area.setText(Messages.t("inspect.noFile"));
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(660, 360));
+        scroll.setBorder(BorderFactory.createLineBorder(palette.border));
+        scroll.getViewport().setBackground(palette.cardTop);
+        card.add(scroll, BorderLayout.CENTER);
+        JPanel buttons = new JPanel(new BorderLayout());
+        buttons.setOpaque(false);
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        JLabel status = new JLabel(" ");
+        status.setForeground(palette.muted);
+        status.setFont(font(Font.PLAIN, 11));
+        buttons.add(status, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        actions.setOpaque(false);
+        RoundButton choose = new RoundButton(Messages.t("inspect.choose"),
+                palette.primaryStart,
+                ThemePalette.contrastText(palette.primaryStart), 10, palette);
+        choose.setPreferredSize(new Dimension(
+                buttonWidth(Messages.t("inspect.choose"), 132, 34), 30));
+        choose.addActionListener(e -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle(Messages.t("inspect.chooseTitle"));
+            if (chooser.showOpenDialog(dialog) != JFileChooser.APPROVE_OPTION) {
+                return;
+            }
+            File file = chooser.getSelectedFile();
+            if (file == null || !file.isFile()) {
+                return;
+            }
+            area.setText(buildApkDetails(file));
+            area.setCaretPosition(0);
+            status.setText(file.getName());
+            status.setForeground(palette.green);
+        });
+        actions.add(choose);
+        RoundButton close = new RoundButton(Messages.t("common.close"),
+                palette.row, palette.text, 10, palette);
+        close.setPreferredSize(new Dimension(
+                buttonWidth(Messages.t("common.close"), 92, 34), 30));
+        close.addActionListener(e -> dialog.dispose());
+        actions.add(close);
+        buttons.add(actions, BorderLayout.EAST);
+        card.add(buttons, BorderLayout.SOUTH);
+        root.add(card, BorderLayout.CENTER);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
+    }
+
+    private String buildApkDetails(File file) {
+        StringBuilder text = new StringBuilder();
+        String type = ArchiveInspector.detect(file);
+        text.append(Messages.t("inspect.archive",
+                type == null ? Messages.t("inspect.unknown") : type)).append("\n");
+        try {
+            ApkInspector.Metadata meta = ApkInspector.inspect(file, null);
+            text.append(Messages.t("inspect.package", meta.packageName)).append("\n");
+            text.append(Messages.t("inspect.version", meta.versionName,
+                    meta.versionCode)).append("\n");
+            text.append(Messages.t("inspect.minSdk", meta.minSdk)).append("\n");
+        } catch (Exception error) {
+            text.append(Messages.t("inspect.failed",
+                    error.getMessage() == null ? Messages.t("inspect.unknown")
+                            : error.getMessage())).append("\n");
+        }
+        text.append(Messages.t("inspect.size", formatBytes(file.length()))).append("\n\n");
+        text.append(Messages.t("inspect.checksums")).append("\n");
+        text.append(Messages.t("inspect.md5", HelperFiles.md5(file))).append("\n");
+        text.append(Messages.t("inspect.sha1", HelperFiles.sha1(file))).append("\n");
+        text.append(Messages.t("inspect.sha256", HelperFiles.sha256(file))).append("\n\n");
+        text.append(Messages.t("inspect.signature")).append("\n");
+        ApkSignatureInspector.SignatureInfo signature =
+                ApkSignatureInspector.inspect(file);
+        text.append(Messages.t("inspect.verifyStatus",
+                signature.verifyStatus.isEmpty() ? Messages.t("inspect.unknown")
+                        : signature.verifyStatus)).append("\n");
+        if (!signature.error.isEmpty()) {
+            text.append(Messages.t("inspect.signatureError",
+                    signature.error)).append("\n");
+        }
+        if (!signature.hasCertificates()) {
+            text.append(Messages.t("inspect.unsigned")).append("\n");
+        } else {
+            for (ApkSignatureInspector.CertificateInfo cert : signature.certificates) {
+                text.append(Messages.t("inspect.signer",
+                        cert.subject.isEmpty() ? Messages.t("inspect.unknown")
+                                : cert.subject)).append("\n");
+                text.append("  ").append(Messages.t("inspect.certSha256",
+                        cert.sha256.isEmpty() ? Messages.t("inspect.none")
+                                : cert.sha256)).append("\n");
+                text.append("  ").append(Messages.t("inspect.signAlgorithm",
+                        cert.signAlgorithm.isEmpty() ? Messages.t("inspect.unknown")
+                                : cert.signAlgorithm)).append("\n");
+                if (!cert.validFrom.isEmpty() || !cert.validTo.isEmpty()) {
+                    text.append("  ").append(Messages.t("inspect.validity",
+                            cert.validFrom.isEmpty() ? Messages.t("inspect.unknown")
+                                    : cert.validFrom,
+                            cert.validTo.isEmpty() ? Messages.t("inspect.unknown")
+                                    : cert.validTo)).append("\n");
+                }
+            }
+        }
+        HelperFiles.log("Inspected APK " + file.getAbsolutePath()
+                + " type=" + type + " sha256=" + HelperFiles.sha256(file)
+                + " signature=" + signature.summary());
+        return text.toString();
     }
 
     private void showLogDialog() {

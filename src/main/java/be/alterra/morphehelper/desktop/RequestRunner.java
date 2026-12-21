@@ -70,7 +70,10 @@ final class RequestRunner {
                 + " uiLanguage=" + settings.uiLanguage
                 + " virusTotalEnabled=" + settings.virusTotalEnabled
                 + " virusTotalKeyConfigured=" + settings.hasVirusTotalKey()
-                + " virusTotalUploadUnknown=" + settings.virusTotalUploadUnknown);
+                + " virusTotalUploadUnknown=" + settings.virusTotalUploadUnknown
+                + " manualLinks=" + settings.manualLinks.size()
+                + " githubTokenConfigured=" + settings.hasGithubToken()
+                + " githubPinnedRepos=" + settings.githubPinnedRepos);
         CacheStore.Stats beforeCache = CacheStore.stats();
         HelperFiles.log("Cache before request: files=" + beforeCache.files
                 + " bytes=" + beforeCache.bytes);
@@ -128,6 +131,8 @@ final class RequestRunner {
                         + " cache=" + staged.fromCache
                         + " archiveType=" + staged.archiveType
                         + " size=" + delivered.length()
+                        + " md5=" + HelperFiles.md5(delivered)
+                        + " sha1=" + HelperFiles.sha1(delivered)
                         + " sha256=" + HelperFiles.sha256(delivered)
                         + " attemptMs=" + elapsed
                         + " totalMs=" + (System.currentTimeMillis() - requestStarted));
