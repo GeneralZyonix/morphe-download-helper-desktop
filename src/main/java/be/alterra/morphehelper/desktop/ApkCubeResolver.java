@@ -51,6 +51,8 @@ final class ApkCubeResolver {
             throw new IOException("APKCube requires the browser session");
         }
         browser.setMobileEmulation(true);
+        browser.setNavigationGuard("apkcube.com", "apkcf.com",
+                "cloudflarestorage.com", "r2.dev", "challenges.cloudflare.com");
         try {
             output.progress(null, null, "Searching APKCube");
             String html = browser.fetchHtml(downloaderUrl());
@@ -69,14 +71,15 @@ final class ApkCubeResolver {
             output.progress(null, null, "Opening APKCube download page");
             browser.fetchHtml(downloadUrl);
             output.progress(null, null,
-                    "Confirming APKCube download in the browser window");
+                    "Preparing APKCube download in the browser window");
             File downloadDir = orchestrator.newBrowserDownloadDir("apkcube");
-            File downloaded = browser.triggerPageDownload(downloadDir, triggerScript(),
-                    (done, total) -> output.progress(done,
+            File downloaded = browser.triggerPageDownload(downloadDir,
+                    this::clickAndVerify, (done, total) -> output.progress(done,
                             total > 0 ? total : null, "Downloading from APKCube"));
             return orchestrator.stageLocalFile(downloaded, "apkcube.com");
         } finally {
             try {
+                browser.setNavigationGuard();
                 browser.setMobileEmulation(false);
             } catch (Exception ignored) {
             }
@@ -115,41 +118,235 @@ final class ApkCubeResolver {
         return first;
     }
 
-    private String triggerScript() {
+    private void clickAndVerify(BrowserSession session) throws IOException {
+        dismissConsent(session);
+        String clickInfo = findDownloadButton(session);
+        if (clickInfo == null) {
+            throw new IOException("APKCube download button not found");
+        }
+        org.json.JSONObject click = new org.json.JSONObject(clickInfo);
+        HelperFiles.log("APKCube trusted download click at "
+                + click.optDouble("x") + "," + click.optDouble("y"));
+        session.setNavigationGuard();
+        session.clickAt(click.getDouble("x"), click.getDouble("y"));
+        if (!waitForHoldButton(session)) {
+            HelperFiles.log("APKCube verification hold button did not appear; "
+                    + "waiting for direct download");
+            return;
+        }
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            String holdInfo = findHoldButton(session);
+            if (holdInfo == null) {
+                break;
+            }
+            org.json.JSONObject hold = new org.json.JSONObject(holdInfo);
+            double hx = hold.getDouble("x");
+            double hy = hold.getDouble("y");
+            HelperFiles.log("APKCube verification hold button at " + hx + "," + hy
+                    + " (attempt " + attempt + ")");
+            session.pressAndHoldUntil(hx, hy, 5000L, () -> {
+                try {
+                    String width = session.evaluate(holdProgressExpression());
+                    if (width == null || width.isEmpty()) {
+                        return false;
+                    }
+                    width = width.trim();
+                    if (width.endsWith("%")) {
+                        width = width.substring(0, width.length() - 1).trim();
+                    }
+                    return Double.parseDouble(width) >= 99.5;
+                } catch (Exception ignored) {
+                    return false;
+                }
+            });
+            sleepQuietly(300);
+            String state = session.evaluate(holdStatusExpression());
+            boolean stillWaiting = session.evaluate("(function(){"
+                    + "var d=document.querySelector('[role=dialog]');"
+                    + "if(!d)return 'done';"
+                    + "var bs=d.querySelectorAll('button');"
+                    + "for(var i=0;i<bs.length;i++){"
+                    + "var b=bs[i];"
+                    + "if(b.querySelector('span[aria-hidden=\"true\"]')){"
+                    + "var r=b.getBoundingClientRect();"
+                    + "if(r.width>0&&r.height>0)return 'waiting';}}"
+                    + "return 'done';})()").equals("waiting");
+            HelperFiles.log("APKCube verification result: " + state);
+            if (!stillWaiting) {
+                sleepQuietly(1200);
+                String tokenInfo = session.evaluate("(function(){"
+                        + "var cf=document.querySelector('#cf-turnstile');"
+                        + "if(!cf)return 'no-turnstile';"
+                        + "var t=document.querySelector('input[name=cf-turnstile-response]');"
+                        + "return 'turnstile token=' + (t?t.value.length:0);})()");
+                HelperFiles.log("APKCube " + tokenInfo);
+                if (tokenInfo != null && tokenInfo.contains("token=0")) {
+                    output.progress(null, null,
+                            "Complete the Cloudflare check in the browser window if shown");
+                }
+                return;
+            }
+            sleepQuietly(500);
+        }
+        throw new IOException("APKCube hold verification was not accepted");
+    }
+
+    private void dismissConsent(BrowserSession session) throws IOException {
+        long deadline = System.currentTimeMillis() + 4000L;
+        boolean clicked = false;
+        while (System.currentTimeMillis() < deadline) {
+            String result = session.evaluate("(function(){"
+                    + "var e=document.querySelector('.fc-cta-consent');"
+                    + "if(e&&e.offsetParent!==null){e.click();return 'ok';}"
+                    + "return e?'hidden':'wait';})()");
+            if ("ok".equals(result)) {
+                clicked = true;
+                break;
+            }
+            sleepQuietly(250);
+        }
+        if (clicked) {
+            HelperFiles.log("APKCube consent dismissed");
+            sleepQuietly(600);
+        }
+    }
+
+    private String findDownloadButton(BrowserSession session) throws IOException {
+        for (int attempt = 0; attempt < 12; attempt++) {
+            String info = session.evaluate("(function(){"
+                    + "var bs=document.querySelectorAll('button');"
+                    + "for(var i=0;i<bs.length;i++){"
+                    + "var r=bs[i].getBoundingClientRect();"
+                    + "if(r.width<=0||r.height<=0||r.height>120)continue;"
+                    + "var tx=((bs[i].textContent||'')+' '+(bs[i].getAttribute('aria-label')||'')).replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "if(tx.indexOf('install')>=0||tx.indexOf('normaal')>=0||tx.indexOf('normal')>=0"
+                    + "||tx.indexOf('geavanceerd')>=0||tx.indexOf('advanced')>=0)continue;"
+                    + "var isPackage=tx.indexOf('apks')>=0||tx.indexOf('xapk')>=0||tx.indexOf('apk')>=0;"
+                    + "var isDownload=tx.indexOf('download')>=0||tx.indexOf('descargar')>=0"
+                    + "||tx.indexOf('telecharger')>=0||tx.indexOf('t\\u00e9l\\u00e9charger')>=0"
+                    + "||tx.indexOf('herunterladen')>=0||tx.indexOf('indir')>=0;"
+                    + "if(!isPackage||!isDownload)continue;"
+                    + "window.scrollTo({top:Math.max(0,window.scrollY+r.top-250),behavior:'instant'});"
+                    + "return 'found';}"
+                    + "return '';})()");
+            if (!"found".equals(info)) {
+                sleepQuietly(250);
+                continue;
+            }
+            sleepQuietly(250);
+            String rect = session.evaluate("(function(){"
+                    + "var bs=document.querySelectorAll('button');"
+                    + "for(var i=0;i<bs.length;i++){"
+                    + "var r=bs[i].getBoundingClientRect();"
+                    + "if(r.width<=0||r.height<=0||r.height>120)continue;"
+                    + "if(r.top<0||r.bottom>window.innerHeight)continue;"
+                    + "var tx=((bs[i].textContent||'')+' '+(bs[i].getAttribute('aria-label')||'')).replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "if(tx.indexOf('install')>=0||tx.indexOf('normaal')>=0||tx.indexOf('normal')>=0"
+                    + "||tx.indexOf('geavanceerd')>=0||tx.indexOf('advanced')>=0)continue;"
+                    + "var isPackage=tx.indexOf('apks')>=0||tx.indexOf('xapk')>=0||tx.indexOf('apk')>=0;"
+                    + "var isDownload=tx.indexOf('download')>=0||tx.indexOf('descargar')>=0"
+                    + "||tx.indexOf('telecharger')>=0||tx.indexOf('t\\u00e9l\\u00e9charger')>=0"
+                    + "||tx.indexOf('herunterladen')>=0||tx.indexOf('indir')>=0;"
+                    + "if(!isPackage||!isDownload)continue;"
+                    + "return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});}"
+                    + "return '';})()");
+            if (rect != null && !rect.isEmpty()) {
+                return rect;
+            }
+            sleepQuietly(200);
+        }
+        return null;
+    }
+
+    private boolean waitForHoldButton(BrowserSession session) throws IOException {
+        for (int attempt = 0; attempt < 24; attempt++) {
+            String rect = findHoldButton(session);
+            if (rect != null) {
+                return true;
+            }
+            sleepQuietly(200);
+        }
+        return false;
+    }
+
+    private String findHoldButton(BrowserSession session) throws IOException {
+        String rect = null;
+        for (int attempt = 0; attempt < 8; attempt++) {
+            rect = session.evaluate("(function(){"
+                    + "var d=document.querySelector('[role=dialog]')||document;"
+                    + "var bs=d.querySelectorAll('button');"
+                    + "for(var i=0;i<bs.length;i++){"
+                    + "var b=bs[i];"
+                    + "var span=b.querySelector('span[aria-hidden=\"true\"]');"
+                    + "var circles=b.querySelectorAll('svg circle[stroke-dashoffset]');"
+                    + "if(!span&&circles.length===0)continue;"
+                    + "var r=b.getBoundingClientRect();"
+                    + "if(r.width<=0||r.height<=0)continue;"
+                    + "window.scrollTo({top:Math.max(0,window.scrollY+r.top-250),behavior:'instant'});"
+                    + "return 'found';}"
+                    + "return '';})()");
+            if ("found".equals(rect)) {
+                break;
+            }
+            sleepQuietly(150);
+        }
+        if (!"found".equals(rect)) {
+            return null;
+        }
+        sleepQuietly(200);
+        String info = session.evaluate("(function(){"
+                + "var d=document.querySelector('[role=dialog]')||document;"
+                + "var bs=d.querySelectorAll('button');"
+                + "for(var i=0;i<bs.length;i++){"
+                + "var b=bs[i];"
+                + "var span=b.querySelector('span[aria-hidden=\"true\"]');"
+                + "var circles=b.querySelectorAll('svg circle[stroke-dashoffset]');"
+                + "if(!span&&circles.length===0)continue;"
+                + "var r=b.getBoundingClientRect();"
+                + "if(r.width<=0||r.height<=0)continue;"
+                + "if(r.top<0||r.bottom>window.innerHeight){"
+                + "window.scrollTo({top:Math.max(0,window.scrollY+r.top-250),behavior:'instant'});"
+                + "return '';}"
+                + "return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});}"
+                + "return '';})()");
+        if (info == null || info.isEmpty()) {
+            sleepQuietly(200);
+            info = session.evaluate("(function(){"
+                    + "var d=document.querySelector('[role=dialog]')||document;"
+                    + "var bs=d.querySelectorAll('button');"
+                    + "for(var i=0;i<bs.length;i++){"
+                    + "var b=bs[i];"
+                    + "var span=b.querySelector('span[aria-hidden=\"true\"]');"
+                    + "var circles=b.querySelectorAll('svg circle[stroke-dashoffset]');"
+                    + "if(!span&&circles.length===0)continue;"
+                    + "var r=b.getBoundingClientRect();"
+                    + "if(r.width<=0||r.height<=0)continue;"
+                    + "return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});}"
+                    + "return '';})()");
+        }
+        return info == null || info.isEmpty() ? null : info;
+    }
+
+    private static String holdProgressExpression() {
         return "(function(){"
-                + "var mainClicked=false;"
-                + "function clickDownload(root){"
-                + "var buttons=root.querySelectorAll('button');"
-                + "for(var j=0;j<buttons.length;j++){"
-                + "var button=buttons[j];"
-                + "var label=((button.textContent||'')+' '+(button.getAttribute('aria-label')||'')).toLowerCase();"
-                + "if(label.indexOf('install')>=0)continue;"
-                + "if(label.indexOf('normaal')>=0||label.indexOf('normal')>=0"
-                + "||label.indexOf('geavanceerd')>=0||label.indexOf('advanced')>=0)continue;"
-                + "var isPackage=label.indexOf('apks')>=0||label.indexOf('xapk')>=0||label.indexOf('apk')>=0;"
-                + "var isDownload=label.indexOf('download')>=0||label.indexOf('descargar')>=0"
-                + "||label.indexOf('telecharger')>=0||label.indexOf('t\u00e9l\u00e9charger')>=0"
-                + "||label.indexOf('herunterladen')>=0||label.indexOf('indir')>=0;"
-                + "if(!isPackage||!isDownload)continue;"
-                + "var names=Object.getOwnPropertyNames(button);"
-                + "for(var k=0;k<names.length;k++){"
-                + "if(names[k].indexOf('__reactProps')===0){"
-                + "var props=button[names[k]];"
-                + "if(props&&typeof props.onClick==='function'){"
-                + "props.onClick.call(button,{currentTarget:button,target:button,"
-                + "preventDefault:function(){},stopPropagation:function(){},nativeEvent:{}});"
-                + "return true;}}}"
-                + "button.click();return true;}"
-                + "return false;}"
-                + "var tries=0;"
-                + "var timer=setInterval(function(){"
-                + "tries++;if(tries>480){clearInterval(timer);return;}"
-                + "var dialogs=document.querySelectorAll('[role=dialog]');"
-                + "for(var d=0;d<dialogs.length;d++){"
-                + "var text=(dialogs[d].innerText||'').toLowerCase();"
-                + "if(text.indexOf('bundle')<0&&text.indexOf('bundel')<0&&text.indexOf('paquete')<0)continue;"
-                + "if(clickDownload(dialogs[d])){clearInterval(timer);return;}}"
-                + "if(!mainClicked&&clickDownload(document)){mainClicked=true;}"
-                + "},500);})();";
+                + "var d=document.querySelector('[role=dialog]');"
+                + "if(!d)return '';"
+                + "var b=d.querySelector('button span[aria-hidden=\"true\"]');"
+                + "return b&&b.style?(b.style.width||''):'';})()";
+    }
+
+    private static String holdStatusExpression() {
+        return "(function(){"
+                + "var d=document.querySelector('[role=dialog]');"
+                + "if(!d)return 'dialog-closed';"
+                + "return (d.innerText||'').replace(/\\s+/g,' ').slice(0,220);})()";
+    }
+
+    private static void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

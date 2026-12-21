@@ -476,10 +476,33 @@ final class DownloadOrchestrator {
         throw last == null ? new IOException("Could not move downloaded file") : last;
     }
 
+    private static String magicHex(File file) {
+        try (java.io.InputStream input = new java.io.FileInputStream(file)) {
+            byte[] bytes = new byte[16];
+            int read = input.read(bytes);
+            if (read <= 0) {
+                return "";
+            }
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < read; i++) {
+                out.append(String.format(java.util.Locale.US, "%02x", bytes[i] & 0xff));
+                if (i + 1 < read) {
+                    out.append(' ');
+                }
+            }
+            return out.toString();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     private Staged validateStagedPart(File part, int id, String host)
             throws IOException {
         String type = ArchiveInspector.detect(part);
         if (!ArchiveInspector.isAllowedExtension(type)) {
+            HelperFiles.log("Downloaded file is not an APK/archive: name="
+                    + part.getName() + " size=" + part.length()
+                    + " magic=" + magicHex(part));
             //noinspection ResultOfMethodCallIgnored
             part.delete();
             throw new IOException("Downloaded file is not an APK or split archive");

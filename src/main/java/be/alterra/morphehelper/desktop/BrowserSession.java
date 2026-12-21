@@ -14,9 +14,12 @@ import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,8 +57,20 @@ final class BrowserSession {
     private WebSocket webSocket;
     private Cdp cdp;
     private String userAgent = Http.USER_AGENT;
+    private String mobileUserAgent() {
+        String major = "131";
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("Chrome/(\\d+)").matcher(userAgent == null ? "" : userAgent);
+        if (matcher.find()) {
+            major = matcher.group(1);
+        }
+        return "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/" + major + ".0.0.0 Mobile Safari/537.36";
+    }
     private boolean opened;
     private Thread shutdownHook;
+    private volatile Set<String> allowedDocumentHosts;
+    private volatile Consumer<JSONObject> extraEventHandler;
 
     BrowserSession(File profileDir, Consumer<String> status) {
         this.profileDir = profileDir;
@@ -95,7 +110,11 @@ final class BrowserSession {
         command.add("--disable-default-apps");
         command.add("--disable-sync");
         command.add("--disable-session-crashed-bubble");
+        command.add("--hide-crash-restore-bubble");
         command.add("--safebrowsing-disable-download-protection");
+        command.add("--disable-component-update");
+        command.add("--disable-background-networking");
+        command.add("--disable-features=OptimizationGuideModelDownloading,OptimizationHints");
         command.add("--window-size=1280,900");
         command.add("about:blank");
         HelperFiles.log("Starting browser verification window: " + browser.getName()
@@ -132,25 +151,412 @@ final class BrowserSession {
     }
 
     /** Switches the tab to a phone-sized Chrome profile for mobile-only flows. */
+    private JSONObject savedWindowBounds;
+    private int savedWindowId = -1;
+
+    private JSONObject windowForTarget() throws IOException {
+        JSONObject info = cdp.send("Browser.getWindowForTarget", new JSONObject());
+        return info;
+    }
+
+    private void resizeWindow(int width, int height) {
+        try {
+            JSONObject info = windowForTarget();
+            int windowId = info.optInt("windowId", -1);
+            if (windowId < 0) {
+                return;
+            }
+            if (savedWindowId < 0) {
+                savedWindowId = windowId;
+                savedWindowBounds = info.optJSONObject("bounds");
+            }
+            JSONObject normal = new JSONObject();
+            normal.put("windowId", windowId);
+            normal.put("bounds", new JSONObject().put("windowState", "normal"));
+            try {
+                cdp.send("Browser.setWindowBounds", normal);
+            } catch (Exception ignored) {
+            }
+            JSONObject bounds = new JSONObject();
+            JSONObject old = info.optJSONObject("bounds");
+            if (old != null && old.has("left") && old.has("top")) {
+                bounds.put("left", old.opt("left"));
+                bounds.put("top", old.opt("top"));
+            }
+            bounds.put("width", width);
+            bounds.put("height", height);
+            bounds.put("windowState", "normal");
+            JSONObject request = new JSONObject();
+            request.put("windowId", windowId);
+            request.put("bounds", bounds);
+            cdp.send("Browser.setWindowBounds", request);
+            HelperFiles.log("Browser window resized to " + width + "x" + height);
+        } catch (Exception error) {
+            HelperFiles.log("Could not resize browser window", error);
+        }
+    }
+
+    private void restoreWindow() {
+        if (savedWindowId < 0 || savedWindowBounds == null) {
+            return;
+        }
+        try {
+            JSONObject bounds = new JSONObject(savedWindowBounds.toString());
+            JSONObject request = new JSONObject();
+            request.put("windowId", savedWindowId);
+            request.put("bounds", bounds);
+            cdp.send("Browser.setWindowBounds", request);
+            HelperFiles.log("Browser window size restored");
+        } catch (Exception error) {
+            HelperFiles.log("Could not restore browser window size", error);
+        } finally {
+            savedWindowId = -1;
+            savedWindowBounds = null;
+        }
+    }
+
     synchronized void setMobileEmulation(boolean mobile) throws IOException {
         open();
         if (mobile) {
+            String chromeMajor = "131";
+            java.util.regex.Matcher majorMatcher = java.util.regex.Pattern
+                    .compile("Chrome/(\\d+)").matcher(mobileUserAgent());
+            if (majorMatcher.find()) {
+                chromeMajor = majorMatcher.group(1);
+            }
             JSONObject ua = new JSONObject();
-            ua.put("userAgent", MOBILE_USER_AGENT);
+            ua.put("userAgent", mobileUserAgent());
             ua.put("platform", "Linux armv8l");
+            JSONObject metadata = new JSONObject();
+            org.json.JSONArray brands = new org.json.JSONArray();
+            brands.put(new JSONObject().put("brand", "Not_A Brand").put("version", "24"));
+            brands.put(new JSONObject().put("brand", "Chromium").put("version", chromeMajor));
+            brands.put(new JSONObject().put("brand", "Google Chrome").put("version", chromeMajor));
+            metadata.put("brands", brands);
+            metadata.put("fullVersionList", brands);
+            metadata.put("fullVersion", chromeMajor + ".0.0.0");
+            metadata.put("platform", "Android");
+            metadata.put("platformVersion", "14.0.0");
+            metadata.put("architecture", "");
+            metadata.put("model", "Pixel 9");
+            metadata.put("mobile", true);
+            metadata.put("bitness", "");
+            metadata.put("wow64", false);
+            ua.put("userAgentMetadata", metadata);
             cdp.send("Emulation.setUserAgentOverride", ua);
+            JSONObject touch = new JSONObject();
+            touch.put("enabled", true);
+            touch.put("maxTouchPoints", 5);
+            try {
+                cdp.send("Emulation.setTouchEmulationEnabled", touch);
+            } catch (Exception ignored) {
+            }
+            resizeWindow(500, 850);
             JSONObject metrics = new JSONObject();
             metrics.put("width", 412);
-            metrics.put("height", 915);
+            metrics.put("height", 760);
             metrics.put("deviceScaleFactor", 2.6);
             metrics.put("mobile", true);
+            metrics.put("screenWidth", 412);
+            metrics.put("screenHeight", 760);
             cdp.send("Emulation.setDeviceMetricsOverride", metrics);
         } else {
             cdp.send("Emulation.clearDeviceMetricsOverride", new JSONObject());
+            JSONObject touch = new JSONObject();
+            touch.put("enabled", false);
+            try {
+                cdp.send("Emulation.setTouchEmulationEnabled", touch);
+            } catch (Exception ignored) {
+            }
             JSONObject ua = new JSONObject();
             ua.put("userAgent", userAgent);
             cdp.send("Emulation.setUserAgentOverride", ua);
+            restoreWindow();
         }
+    }
+
+    /**
+     * Restricts top-level/iframe document navigation to the given hosts (and
+     * subdomains) so ad popunders cannot take the verification tab away.
+     * Call with no arguments to disable the guard.
+     */
+    synchronized void setNavigationGuard(String... hosts) throws IOException {
+        open();
+        if (hosts == null || hosts.length == 0) {
+            if (allowedDocumentHosts != null) {
+                allowedDocumentHosts = null;
+                try {
+                    cdp.send("Fetch.disable", new JSONObject());
+                } catch (Exception ignored) {
+                }
+                HelperFiles.log("Browser navigation guard disabled");
+            }
+            return;
+        }
+        allowedDocumentHosts = new HashSet<>(Arrays.asList(hosts));
+        JSONObject enable = new JSONObject();
+        JSONArray patterns = new JSONArray();
+        JSONObject document = new JSONObject();
+        document.put("urlPattern", "*");
+        document.put("resourceType", "Document");
+        document.put("requestStage", "Request");
+        patterns.put(document);
+        enable.put("patterns", patterns);
+        cdp.send("Fetch.enable", enable);
+        HelperFiles.log("Browser navigation guard enabled for " + allowedDocumentHosts);
+    }
+
+    private void onCdpEvent(JSONObject event) {
+        String method = event.optString("method", "");
+        if ("Fetch.requestPaused".equals(method)) {
+            handlePausedRequest(event.optJSONObject("params"));
+            return;
+        }
+        if (logBrowserDiagnostic(method, event.optJSONObject("params"))) {
+            return;
+        }
+        Consumer<JSONObject> handler = extraEventHandler;
+        if (handler != null) {
+            try {
+                handler.accept(event);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static boolean logBrowserDiagnostic(String method, JSONObject params) {
+        if (params == null) {
+            return false;
+        }
+        try {
+            if ("Runtime.exceptionThrown".equals(method)) {
+                JSONObject details = params.optJSONObject("exceptionDetails");
+                if (details == null) {
+                    return true;
+                }
+                JSONObject exception = details.optJSONObject("exception");
+                String text = exception == null ? details.optString("text", "")
+                        : exception.optString("description", exception.optString("value", ""));
+                if (text.length() > 500) {
+                    text = text.substring(0, 500);
+                }
+                HelperFiles.log("Browser JS exception: " + text);
+                return true;
+            }
+            if ("Runtime.consoleAPICalled".equals(method)) {
+                String type = params.optString("type", "");
+                if ("error".equals(type) || "warning".equals(type) || "assert".equals(type)) {
+                    org.json.JSONArray args = params.optJSONArray("args");
+                    StringBuilder text = new StringBuilder();
+                    if (args != null) {
+                        for (int i = 0; i < args.length() && text.length() < 500; i++) {
+                            JSONObject arg = args.optJSONObject(i);
+                            if (arg == null) {
+                                continue;
+                            }
+                            String part = arg.has("value") ? arg.optString("value", "")
+                                    : arg.optString("description", arg.optString("type", ""));
+                            if (text.length() > 0) {
+                                text.append(' ');
+                            }
+                            text.append(part);
+                        }
+                    }
+                    if (text.length() > 500) {
+                        text.setLength(500);
+                    }
+                    HelperFiles.log("Browser console " + type + ": " + text);
+                    return true;
+                }
+                return true;
+            }
+            if ("Network.loadingFailed".equals(method)) {
+                String error = params.optString("errorText", "unknown");
+                String type = params.optString("type", "");
+                String blocked = params.optString("blockedReason", "");
+                if (!"net::ERR_ABORTED".equals(error)) {
+                    HelperFiles.log("Browser network failed: type=" + type
+                            + " error=" + error
+                            + (blocked.isEmpty() ? "" : " blocked=" + blocked));
+                }
+                return false;
+            }
+            if ("Log.entryAdded".equals(method)) {
+                JSONObject entry = params.optJSONObject("entry");
+                if (entry != null && "error".equals(entry.optString("level", ""))) {
+                    String text = entry.optString("text", "");
+                    if (text.length() > 500) {
+                        text = text.substring(0, 500);
+                    }
+                    HelperFiles.log("Browser log error: " + text);
+                }
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private void handlePausedRequest(JSONObject params) {
+        if (params == null || cdp == null) {
+            return;
+        }
+        String requestId = params.optString("requestId", "");
+        JSONObject request = params.optJSONObject("request");
+        String url = request == null ? "" : request.optString("url", "");
+        String host = Http.hostOf(url);
+        Set<String> allowed = allowedDocumentHosts;
+        boolean allow = allowed == null || host.isEmpty()
+                || url.startsWith("about:") || url.startsWith("chrome:")
+                || isAllowedHost(host, allowed);
+        JSONObject paramsOut = new JSONObject();
+        paramsOut.put("requestId", requestId);
+        if (allow) {
+            cdp.sendNoWait("Fetch.continueRequest", paramsOut);
+        } else {
+            HelperFiles.log("Browser navigation guard blocked " + url);
+            JSONObject fulfill = new JSONObject();
+            fulfill.put("requestId", requestId);
+            fulfill.put("responseCode", 204);
+            JSONArray headers = new JSONArray();
+            headers.put(new JSONObject().put("name", "Content-Length").put("value", "0"));
+            fulfill.put("responseHeaders", headers);
+            cdp.sendNoWait("Fetch.fulfillRequest", fulfill);
+        }
+    }
+
+    private static boolean isAllowedHost(String host, Set<String> allowed) {
+        String lower = host.toLowerCase(Locale.US);
+        for (String base : allowed) {
+            if (base == null || base.isEmpty()) {
+                continue;
+            }
+            String lowerBase = base.toLowerCase(Locale.US);
+            if (lower.equals(lowerBase) || lower.endsWith("." + lowerBase)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Evaluates a JavaScript expression in the active tab. */
+    synchronized String evaluate(String expression) throws IOException {
+        open();
+        return evaluateString(expression);
+    }
+
+    /** Dispatches a trusted left click at viewport coordinates. */
+    synchronized void clickAt(double x, double y) throws IOException {
+        open();
+        cdp.send("Page.bringToFront", new JSONObject());
+        JSONObject focus = new JSONObject();
+        focus.put("enabled", true);
+        try {
+            cdp.send("Emulation.setFocusEmulationEnabled", focus);
+        } catch (Exception ignored) {
+        }
+        JSONObject move = new JSONObject();
+        move.put("type", "mouseMoved");
+        move.put("x", x);
+        move.put("y", y);
+        move.put("buttons", 0);
+        cdp.send("Input.dispatchMouseEvent", move);
+        JSONObject down = new JSONObject();
+        down.put("type", "mousePressed");
+        down.put("x", x);
+        down.put("y", y);
+        down.put("button", "left");
+        down.put("buttons", 1);
+        down.put("clickCount", 1);
+        cdp.send("Input.dispatchMouseEvent", down);
+        JSONObject up = new JSONObject();
+        up.put("type", "mouseReleased");
+        up.put("x", x);
+        up.put("y", y);
+        up.put("button", "left");
+        up.put("buttons", 0);
+        up.put("clickCount", 1);
+        cdp.send("Input.dispatchMouseEvent", up);
+    }
+
+    /**
+     * Presses the left mouse button at viewport coordinates and keeps it held
+     * until {@code releaseWhen} returns true or {@code maxMs} elapses.
+     */
+    synchronized void pressAndHoldUntil(double x, double y, long maxMs,
+                                        java.util.function.BooleanSupplier releaseWhen)
+            throws IOException {
+        open();
+        cdp.send("Page.bringToFront", new JSONObject());
+        JSONObject focus = new JSONObject();
+        focus.put("enabled", true);
+        try {
+            cdp.send("Emulation.setFocusEmulationEnabled", focus);
+        } catch (Exception ignored) {
+        }
+        JSONObject move = new JSONObject();
+        move.put("type", "mouseMoved");
+        move.put("x", x);
+        move.put("y", y);
+        move.put("buttons", 0);
+        cdp.send("Input.dispatchMouseEvent", move);
+        JSONObject down = new JSONObject();
+        down.put("type", "mousePressed");
+        down.put("x", x);
+        down.put("y", y);
+        down.put("button", "left");
+        down.put("buttons", 1);
+        down.put("clickCount", 1);
+        cdp.send("Input.dispatchMouseEvent", down);
+        try {
+            long deadline = System.currentTimeMillis() + maxMs;
+            while (System.currentTimeMillis() < deadline) {
+                boolean done = false;
+                try {
+                    done = releaseWhen != null && releaseWhen.getAsBoolean();
+                } catch (Exception ignored) {
+                }
+                if (done) {
+                    break;
+                }
+                try {
+                    Thread.sleep(30);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        } finally {
+            JSONObject up = new JSONObject();
+            up.put("type", "mouseReleased");
+            up.put("x", x);
+            up.put("y", y);
+            up.put("button", "left");
+            up.put("buttons", 0);
+            up.put("clickCount", 1);
+            cdp.send("Input.dispatchMouseEvent", up);
+        }
+    }
+
+    /** Dispatches a trusted touch tap at viewport coordinates. */
+    synchronized void tapAt(double x, double y) throws IOException {
+        open();
+        cdp.send("Page.bringToFront", new JSONObject());
+        JSONObject point = new JSONObject();
+        point.put("x", x);
+        point.put("y", y);
+        point.put("radiusX", 1);
+        point.put("radiusY", 1);
+        point.put("force", 1);
+        point.put("id", 1);
+        JSONObject start = new JSONObject();
+        start.put("type", "touchStart");
+        start.put("touchPoints", new JSONArray().put(point));
+        cdp.send("Input.dispatchTouchEvent", start);
+        JSONObject end = new JSONObject();
+        end.put("type", "touchEnd");
+        end.put("touchPoints", new JSONArray());
+        cdp.send("Input.dispatchTouchEvent", end);
     }
 
     /** Loads a URL in the browser window and returns the resolved DOM HTML. */
@@ -470,6 +876,7 @@ final class BrowserSession {
                                 .buildAsync(URI.create(wsUrl), listener)
                                 .get(10, TimeUnit.SECONDS);
                         cdp = listener;
+                        cdp.eventHandler = this::onCdpEvent;
                         return;
                     }
                 }
@@ -484,6 +891,10 @@ final class BrowserSession {
         cdp.send("Page.enable", new JSONObject());
         cdp.send("Runtime.enable", new JSONObject());
         cdp.send("Network.enable", new JSONObject());
+        try {
+            cdp.send("Log.enable", new JSONObject());
+        } catch (Exception ignored) {
+        }
     }
 
     /**
@@ -502,7 +913,7 @@ final class BrowserSession {
         }
 
         DownloadState state = new DownloadState(listener);
-        cdp.eventHandler = event -> handleDownloadEvent(state, event);
+        extraEventHandler = event -> handleDownloadEvent(state, event);
         try {
             HelperFiles.log("Browser download navigate " + url
                     + " referer=" + (referer == null ? "" : referer));
@@ -524,7 +935,7 @@ final class BrowserSession {
             }
             return waitForBrowserDownload(state, downloadDir, url);
         } finally {
-            cdp.eventHandler = null;
+            extraEventHandler = null;
             try {
                 cdp.send("Network.setExtraHTTPHeaders",
                         new JSONObject().put("headers", new JSONObject()));
@@ -540,18 +951,28 @@ final class BrowserSession {
     synchronized File triggerPageDownload(File downloadDir, String script,
                                           Http.ProgressListener listener)
             throws IOException {
+        return triggerPageDownload(downloadDir, browser -> evaluateString(script), listener);
+    }
+
+    /** Runs a caller-driven browser action and waits for a resulting download. */
+    synchronized File triggerPageDownload(File downloadDir, PageAction action,
+                                          Http.ProgressListener listener)
+            throws IOException {
         open();
         prepareDownloads(downloadDir);
         DownloadState state = new DownloadState(listener);
-        cdp.eventHandler = event -> handleDownloadEvent(state, event);
+        extraEventHandler = event -> handleDownloadEvent(state, event);
         try {
-            HelperFiles.log("Browser page download trigger " + downloadDir.getAbsolutePath()
-                    + " scriptChars=" + (script == null ? 0 : script.length()));
-            evaluateString(script);
+            HelperFiles.log("Browser page download trigger " + downloadDir.getAbsolutePath());
+            action.run(this);
             return waitForBrowserDownload(state, downloadDir, "page download", 180_000L);
         } finally {
-            cdp.eventHandler = null;
+            extraEventHandler = null;
         }
+    }
+
+    interface PageAction {
+        void run(BrowserSession browser) throws IOException;
     }
 
     private void prepareDownloads(File downloadDir) throws IOException {
@@ -854,6 +1275,23 @@ final class BrowserSession {
             failAll(error instanceof IOException
                     ? (IOException) error
                     : new IOException("Browser connection error", error));
+        }
+
+        void sendNoWait(String method, JSONObject params) {
+            WebSocket ws = socket;
+            if (ws == null) {
+                return;
+            }
+            JSONObject request = new JSONObject();
+            request.put("id", nextId.incrementAndGet());
+            request.put("method", method);
+            if (params != null) {
+                request.put("params", params);
+            }
+            try {
+                ws.sendText(request.toString(), true);
+            } catch (Exception ignored) {
+            }
         }
 
         JSONObject send(String method, JSONObject params) throws IOException {
