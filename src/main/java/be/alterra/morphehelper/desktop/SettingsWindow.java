@@ -6,9 +6,12 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
@@ -46,9 +49,9 @@ import java.util.List;
 final class SettingsWindow {
 
     private static final int WINDOW_WIDTH = 1000;
-    private static final int WINDOW_HEIGHT = 800;
+    private static final int WINDOW_HEIGHT = 720;
     private static final int MIN_WIDTH = 1000;
-    private static final int MIN_HEIGHT = 780;
+    private static final int MIN_HEIGHT = 700;
 
     private final HelperSettings settings;
     private final ThemePalette palette;
@@ -111,17 +114,17 @@ final class SettingsWindow {
         JPanel right = new JPanel();
         right.setOpaque(false);
         right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
-        JPanel appearanceCard = buildAppearanceCard();
         JPanel downloadsCard = buildDownloadsCard();
         JPanel cacheCard = buildCacheCard();
-        lockCardHeight(appearanceCard);
+        JPanel aboutCard = buildAboutCard();
         lockCardHeight(downloadsCard);
         lockCardHeight(cacheCard);
-        right.add(appearanceCard);
-        right.add(Box.createVerticalStrut(12));
+        lockCardHeight(aboutCard);
         right.add(downloadsCard);
         right.add(Box.createVerticalStrut(12));
         right.add(cacheCard);
+        right.add(Box.createVerticalStrut(12));
+        right.add(aboutCard);
         right.add(Box.createVerticalGlue());
         GridBagConstraints rightConstraints = new GridBagConstraints();
         rightConstraints.gridx = 1;
@@ -389,130 +392,105 @@ final class SettingsWindow {
         sourceList.repaint();
     }
 
-    private JPanel buildAppearanceCard() {
+    private JPanel buildAboutCard() {
+        RoundedPanel card = card("About this helper", null);
+        JPanel body = cardBody(card);
+        JLabel line1 = new JLabel("Downloads original APKs for Morphe Desktop.");
+        line1.setForeground(palette.muted);
+        line1.setFont(font(Font.PLAIN, 11));
+        JLabel line2 = new JLabel("Every file is checked before hand-off.");
+        line2.setForeground(palette.muted);
+        line2.setFont(font(Font.PLAIN, 11));
+        body.add(line1);
+        body.add(Box.createVerticalStrut(3));
+        body.add(line2);
+        return card;
+    }
+
+    private void showAppearanceDialog() {
+        new AppearanceDialog(frame, settings, () -> rebuildUi("Appearance updated")).show();
+    }
+
+    private void showShortcutConfirmation() {
+        String body = "This will place a clickable shortcut named "
+                + "\"Morphe Download Helper\" on your Desktop so you can open the "
+                + "helper without looking for the jar file.";
+        showConfirmDialog("Create desktop shortcut",
+                "Create a desktop shortcut?", body, "Create shortcut", () -> {
+                    try {
+                        File file = DesktopShortcut.create();
+                        statusLabel.setText("Desktop shortcut created: " + file.getName());
+                        statusLabel.setForeground(palette.green);
+                    } catch (Exception error) {
+                        statusLabel.setText(HelperOutput.cleanMessage(error.getMessage()) == null
+                                ? "Could not create shortcut" : error.getMessage());
+                        statusLabel.setForeground(palette.red);
+                    }
+                });
+    }
+
+    private void showMoreMenu(Component invoker) {
+        JPopupMenu menu = new JPopupMenu();
+        menu.setBackground(palette.cardTop);
+        menu.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(palette.border),
+                BorderFactory.createEmptyBorder(4, 0, 4, 0)));
+        ThemedMenuItem appearance = new ThemedMenuItem("Appearance\u2026", palette);
+        appearance.addActionListener(e -> showAppearanceDialog());
+        ThemedMenuItem shortcut = new ThemedMenuItem("Create desktop shortcut\u2026", palette);
+        shortcut.addActionListener(e -> showShortcutConfirmation());
+        ThemedMenuItem folder = new ThemedMenuItem("Open data folder", palette);
+        folder.addActionListener(e -> openDataFolder());
+        menu.add(appearance);
+        menu.add(shortcut);
+        menu.add(folder);
+        Dimension preferred = menu.getPreferredSize();
+        menu.show(invoker, invoker.getWidth() - preferred.width,
+                -preferred.height - 4);
+    }
+
+    private void showConfirmDialog(String title, String heading, String body,
+                                   String confirmText, Runnable onConfirm) {
+        JDialog dialog = new JDialog(frame, title, true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setResizable(false);
+        JPanel root = new JPanel(new BorderLayout(0, 0));
+        root.setBackground(palette.bgTop);
+        root.setBorder(BorderFactory.createEmptyBorder(18, 20, 16, 20));
         RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
                 palette.border, 16, true);
         card.setLayout(new BorderLayout());
-        card.setBorder(BorderFactory.createEmptyBorder(12, 16, 10, 16));
-        JPanel heading = new JPanel(new BorderLayout());
-        heading.setOpaque(false);
-        JLabel title = new JLabel("Appearance");
-        title.setForeground(palette.text);
-        title.setFont(font(Font.BOLD, 15));
-        JLabel summary = new JLabel(ThemePalette.modeLabel(settings.themeMode)
-                + "  ·  " + ThemePalette.accentLabel(palette.accent));
-        summary.setForeground(palette.accentText);
-        summary.setFont(font(Font.BOLD, 11));
-        heading.add(title, BorderLayout.WEST);
-        heading.add(summary, BorderLayout.EAST);
-        card.add(heading, BorderLayout.NORTH);
-        JPanel body = cardBody(card);
-
-        JPanel modes = new JPanel(new GridLayout(1, 4, 4, 0));
-        modes.setOpaque(false);
-        for (String mode : ThemePalette.MODES) {
-            OptionChip chip = new OptionChip(ThemePalette.modeLabel(mode),
-                    ThemePalette.normalizeMode(settings.themeMode).equals(mode), palette);
-            chip.addActionListener(e -> {
-                settings.themeMode = mode;
-                saveSilently();
-                rebuildUi("Appearance updated");
-            });
-            gatedControls.add(chip);
-            modes.add(chip);
-        }
-        fixRowHeight(modes, 26);
-        body.add(modes);
-        body.add(Box.createVerticalStrut(6));
-
-        JPanel accents = new JPanel(new GridLayout(0, 5, 4, 4));
-        accents.setOpaque(false);
-        for (String accent : ThemePalette.ACCENTS) {
-            AccentChip chip = new AccentChip(accent,
-                    ThemePalette.accentChipLabel(accent),
-                    ThemePalette.accentStartColor(accent, settings.themeSchemeHex),
-                    ThemePalette.accentEndColor(accent, settings.themeSchemeHex),
-                    palette.accent.equals(accent), palette);
-            chip.setToolTipText(ThemePalette.accentLabel(accent));
-            chip.addActionListener(e -> {
-                settings.themeAccent = accent;
-                if (ThemePalette.ACCENT_SCHEME.equals(accent)
-                        && ThemePalette.normalizeHex(settings.themeSchemeHex).isEmpty()) {
-                    settings.themeSchemeHex = "#6366F1";
-                }
-                saveSilently();
-                rebuildUi("Appearance updated");
-            });
-            gatedControls.add(chip);
-            accents.add(chip);
-        }
-        body.add(accents);
-        body.add(Box.createVerticalStrut(6));
-
-        JPanel schemeRow = new JPanel(new BorderLayout(6, 0));
-        schemeRow.setOpaque(false);
-        JLabel schemeLabel = new JLabel("Scheme");
-        schemeLabel.setForeground(palette.muted);
-        schemeLabel.setFont(font(Font.PLAIN, 11));
-        schemeRow.add(schemeLabel, BorderLayout.WEST);
-        JTextField schemeField = new JTextField(
-                ThemePalette.normalizeHex(settings.themeSchemeHex).isEmpty()
-                        ? "#6366F1" : ThemePalette.normalizeHex(settings.themeSchemeHex));
-        schemeField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
-        schemeField.setForeground(palette.text);
-        schemeField.setCaretColor(palette.text);
-        schemeField.setBackground(palette.secondary);
-        schemeField.setDisabledTextColor(palette.disabledText);
-        schemeField.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(palette.border),
-                BorderFactory.createEmptyBorder(3, 6, 3, 6)));
-        schemeField.setPreferredSize(new Dimension(92, 24));
-        JPanel fieldWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        fieldWrap.setOpaque(false);
-        fieldWrap.add(schemeField);
-        schemeRow.add(fieldWrap, BorderLayout.CENTER);
-        RoundButton apply = new RoundButton("Apply", palette.primaryStart,
-                ThemePalette.contrastText(palette.primaryStart), 8, palette);
-        apply.setPreferredSize(new Dimension(54, 24));
-        apply.setFont(font(Font.BOLD, 10));
-        ActionListener applyScheme = e -> {
-            String hex = ThemePalette.normalizeHex(schemeField.getText());
-            if (hex.isEmpty()) {
-                statusLabel.setText("Use a colour like #6366F1");
-                statusLabel.setForeground(palette.red);
-                return;
-            }
-            settings.themeAccent = ThemePalette.ACCENT_SCHEME;
-            settings.themeSchemeHex = hex;
-            saveSilently();
-            rebuildUi("Custom scheme applied");
-        };
-        apply.addActionListener(applyScheme);
-        schemeField.addActionListener(applyScheme);
-        gatedControls.add(apply);
-        gatedControls.add(schemeField);
-        schemeRow.add(apply, BorderLayout.EAST);
-        fixRowHeight(schemeRow, 26);
-        body.add(schemeRow);
-        body.add(Box.createVerticalStrut(4));
-
-        JPanel tintRow = new JPanel(new BorderLayout(8, 0));
-        tintRow.setOpaque(false);
-        JLabel tintLabel = new JLabel("Tint backgrounds from accent");
-        tintLabel.setForeground(palette.text);
-        tintLabel.setFont(font(Font.PLAIN, 11));
-        tintRow.add(tintLabel, BorderLayout.WEST);
-        ToggleSwitch tintToggle = new ToggleSwitch(settings.themeTintSurfaces, palette);
-        tintToggle.addActionListener(e -> {
-            settings.themeTintSurfaces = tintToggle.isSelected();
-            saveSilently();
-            rebuildUi("Appearance updated");
+        card.setBorder(BorderFactory.createEmptyBorder(16, 18, 14, 18));
+        JLabel headingLabel = new JLabel(heading);
+        headingLabel.setForeground(palette.text);
+        headingLabel.setFont(font(Font.BOLD, 16));
+        card.add(headingLabel, BorderLayout.NORTH);
+        JLabel bodyLabel = new JLabel("<html><body style='width: 330px'>"
+                + body.replace("<", "&lt;") + "</body></html>");
+        bodyLabel.setForeground(palette.muted);
+        bodyLabel.setFont(font(Font.PLAIN, 12));
+        bodyLabel.setBorder(BorderFactory.createEmptyBorder(10, 0, 16, 0));
+        card.add(bodyLabel, BorderLayout.CENTER);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.setOpaque(false);
+        RoundButton cancel = new RoundButton("Cancel", palette.row, palette.text, 10, palette);
+        cancel.setPreferredSize(new Dimension(88, 30));
+        cancel.addActionListener(e -> dialog.dispose());
+        RoundButton confirm = new RoundButton(confirmText, palette.primaryStart,
+                ThemePalette.contrastText(palette.primaryStart), 10, palette);
+        confirm.setPreferredSize(new Dimension(142, 30));
+        confirm.addActionListener(e -> {
+            dialog.dispose();
+            onConfirm.run();
         });
-        gatedControls.add(tintToggle);
-        tintRow.add(tintToggle, BorderLayout.EAST);
-        fixRowHeight(tintRow, 26);
-        body.add(tintRow);
-        return card;
+        buttons.add(cancel);
+        buttons.add(confirm);
+        card.add(buttons, BorderLayout.SOUTH);
+        root.add(card, BorderLayout.CENTER);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
     }
 
     private JPanel buildDownloadsCard() {
@@ -654,31 +632,15 @@ final class SettingsWindow {
         });
         buttons.add(registerButton);
 
-        RoundButton shortcut = new RoundButton("Desktop shortcut", palette.row,
+        RoundButton more = new RoundButton("More...", palette.row,
                 palette.text, 10, palette);
-        shortcut.setPreferredSize(new Dimension(134, 30));
-        shortcut.addActionListener(e -> {
-            try {
-                File file = DesktopShortcut.create();
-                statusLabel.setText("Desktop shortcut created: " + file.getName());
-                statusLabel.setForeground(palette.green);
-            } catch (Exception error) {
-                statusLabel.setText(HelperOutput.cleanMessage(error.getMessage()) == null
-                        ? "Could not create shortcut" : error.getMessage());
-                statusLabel.setForeground(palette.red);
-            }
-        });
-        buttons.add(shortcut);
-
-        RoundButton folder = new RoundButton("Open data folder", palette.row,
-                palette.text, 10, palette);
-        folder.setPreferredSize(new Dimension(124, 30));
-        folder.addActionListener(e -> openDataFolder());
-        buttons.add(folder);
+        more.setPreferredSize(new Dimension(74, 30));
+        more.setToolTipText("Appearance, desktop shortcut, and data folder");
+        more.addActionListener(e -> showMoreMenu(more));
+        buttons.add(more);
 
         gatedControls.add(save);
-        gatedControls.add(shortcut);
-        gatedControls.add(folder);
+        gatedControls.add(more);
         bar.add(buttons, BorderLayout.EAST);
         return bar;
     }
@@ -880,6 +842,228 @@ final class SettingsWindow {
             for (Component child : container.getComponents()) {
                 layoutRecursively(child);
             }
+        }
+    }
+
+    private static final class ThemedMenuItem extends JMenuItem {
+        private final ThemePalette palette;
+
+        ThemedMenuItem(String text, ThemePalette palette) {
+            super(text);
+            this.palette = palette;
+            setForeground(palette.text);
+            setFont(font(Font.PLAIN, 12));
+            setRolloverEnabled(true);
+            setOpaque(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            if (isArmed() || getModel().isRollover()) {
+                g2.setColor(palette.secondary);
+                g2.fillRoundRect(2, 1, getWidth() - 4, getHeight() - 2, 8, 8);
+            }
+            g2.setColor(palette.text);
+            g2.setFont(getFont());
+            int baseline = (getHeight() - g2.getFontMetrics().getHeight()) / 2
+                    + g2.getFontMetrics().getAscent();
+            g2.drawString(getText(), 12, baseline);
+            g2.dispose();
+        }
+    }
+
+    private static final class AppearanceDialog {
+        private final JDialog dialog;
+        private final HelperSettings settings;
+        private final Runnable onThemeChanged;
+
+        AppearanceDialog(JFrame owner, HelperSettings settings, Runnable onThemeChanged) {
+            this.settings = settings;
+            this.onThemeChanged = onThemeChanged;
+            this.dialog = new JDialog(owner, "Appearance", true);
+            dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+            dialog.setResizable(false);
+        }
+
+        void show() {
+            rebuild(null);
+            dialog.pack();
+            dialog.setLocationRelativeTo(dialog.getOwner());
+            dialog.setVisible(true);
+        }
+
+        private void rebuild(String status) {
+            ThemePalette palette = ThemePalette.from(settings);
+            JPanel root = new JPanel(new BorderLayout());
+            root.setBackground(palette.bgTop);
+            root.setBorder(BorderFactory.createEmptyBorder(16, 18, 14, 18));
+
+            RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
+                    palette.border, 16, true);
+            card.setLayout(new BorderLayout());
+            card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+
+            JPanel heading = new JPanel(new BorderLayout());
+            heading.setOpaque(false);
+            JLabel title = new JLabel("Appearance");
+            title.setForeground(palette.text);
+            title.setFont(font(Font.BOLD, 17));
+            JLabel summary = new JLabel(ThemePalette.modeLabel(settings.themeMode)
+                    + "  \u00b7  " + ThemePalette.accentLabel(palette.accent));
+            summary.setForeground(palette.accentText);
+            summary.setFont(font(Font.BOLD, 12));
+            heading.add(title, BorderLayout.WEST);
+            heading.add(summary, BorderLayout.EAST);
+            card.add(heading, BorderLayout.NORTH);
+
+            JPanel body = new JPanel();
+            body.setOpaque(false);
+            body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+            body.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
+
+            JPanel modes = new JPanel(new GridLayout(1, 4, 4, 0));
+            modes.setOpaque(false);
+            for (String mode : ThemePalette.MODES) {
+                OptionChip chip = new OptionChip(ThemePalette.modeLabel(mode),
+                        ThemePalette.normalizeMode(settings.themeMode).equals(mode), palette);
+                chip.addActionListener(e -> apply(() -> settings.themeMode = mode,
+                        "Mode set to " + ThemePalette.modeLabel(mode)));
+                modes.add(chip);
+            }
+            modes.setPreferredSize(new Dimension(100, 28));
+            modes.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+            body.add(modes);
+            body.add(Box.createVerticalStrut(8));
+
+            JPanel accents = new JPanel(new GridLayout(0, 5, 4, 4));
+            accents.setOpaque(false);
+            for (String accent : ThemePalette.ACCENTS) {
+                AccentChip chip = new AccentChip(accent,
+                        ThemePalette.accentChipLabel(accent),
+                        ThemePalette.accentStartColor(accent, settings.themeSchemeHex),
+                        ThemePalette.accentEndColor(accent, settings.themeSchemeHex),
+                        palette.accent.equals(accent), palette);
+                chip.setToolTipText(ThemePalette.accentLabel(accent));
+                chip.addActionListener(e -> apply(() -> {
+                    settings.themeAccent = accent;
+                    if (ThemePalette.ACCENT_SCHEME.equals(accent)
+                            && ThemePalette.normalizeHex(settings.themeSchemeHex).isEmpty()) {
+                        settings.themeSchemeHex = "#6366F1";
+                    }
+                }, "Accent set to " + ThemePalette.accentLabel(accent)));
+                accents.add(chip);
+            }
+            accents.setPreferredSize(new Dimension(100, 82));
+            accents.setMaximumSize(new Dimension(Integer.MAX_VALUE, 82));
+            body.add(accents);
+            body.add(Box.createVerticalStrut(8));
+
+            JPanel schemeRow = new JPanel(new BorderLayout(8, 0));
+            schemeRow.setOpaque(false);
+            JLabel schemeLabel = new JLabel("Custom scheme");
+            schemeLabel.setForeground(palette.muted);
+            schemeLabel.setFont(font(Font.PLAIN, 12));
+            schemeRow.add(schemeLabel, BorderLayout.WEST);
+            JTextField schemeField = new JTextField(
+                    ThemePalette.normalizeHex(settings.themeSchemeHex).isEmpty()
+                            ? "#6366F1" : ThemePalette.normalizeHex(settings.themeSchemeHex));
+            schemeField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            schemeField.setForeground(palette.text);
+            schemeField.setCaretColor(palette.text);
+            schemeField.setBackground(palette.secondary);
+            schemeField.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(palette.border),
+                    BorderFactory.createEmptyBorder(3, 6, 3, 6)));
+            schemeRow.add(schemeField, BorderLayout.CENTER);
+            RoundButton apply = new RoundButton("Apply", palette.primaryStart,
+                    ThemePalette.contrastText(palette.primaryStart), 8, palette);
+            apply.setPreferredSize(new Dimension(62, 26));
+            ActionListener applyScheme = e -> {
+                String hex = ThemePalette.normalizeHex(schemeField.getText());
+                if (hex.isEmpty()) {
+                    rebuild("Use a colour like #6366F1");
+                    return;
+                }
+                apply(() -> {
+                    settings.themeAccent = ThemePalette.ACCENT_SCHEME;
+                    settings.themeSchemeHex = hex;
+                }, "Custom scheme applied");
+            };
+            apply.addActionListener(applyScheme);
+            schemeField.addActionListener(applyScheme);
+            schemeRow.add(apply, BorderLayout.EAST);
+            schemeRow.setPreferredSize(new Dimension(100, 28));
+            schemeRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+            body.add(schemeRow);
+            body.add(Box.createVerticalStrut(8));
+
+            JPanel tintRow = new JPanel(new BorderLayout(8, 0));
+            tintRow.setOpaque(false);
+            JLabel tintLabel = new JLabel("Tint backgrounds from accent");
+            tintLabel.setForeground(palette.text);
+            tintLabel.setFont(font(Font.PLAIN, 12));
+            tintRow.add(tintLabel, BorderLayout.WEST);
+            ToggleSwitch tint = new ToggleSwitch(settings.themeTintSurfaces, palette);
+            tint.addActionListener(e -> apply(() ->
+                    settings.themeTintSurfaces = tint.isSelected(), "Tint preference updated"));
+            tintRow.add(tint, BorderLayout.EAST);
+            tintRow.setPreferredSize(new Dimension(100, 26));
+            tintRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+            body.add(tintRow);
+            body.add(Box.createVerticalStrut(8));
+
+            JLabel statusLabel = new JLabel(status == null ? "Changes apply immediately" : status);
+            statusLabel.setForeground(status != null && status.startsWith("Use a colour")
+                    ? palette.red : palette.muted);
+            statusLabel.setFont(font(Font.PLAIN, 11));
+            body.add(statusLabel);
+            card.add(body, BorderLayout.CENTER);
+
+            JPanel buttons = new JPanel(new BorderLayout());
+            buttons.setOpaque(false);
+            buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+            RoundButton reset = new RoundButton("Reset to defaults", palette.row,
+                    palette.text, 10, palette);
+            reset.setPreferredSize(new Dimension(148, 32));
+            reset.addActionListener(e -> apply(() -> {
+                settings.themeMode = ThemePalette.MODE_SYSTEM;
+                settings.themeAccent = ThemePalette.ACCENT_AURORA;
+                settings.themeSchemeHex = "";
+                settings.themeTintSurfaces = true;
+            }, "Appearance reset to System with Aurora"));
+            buttons.add(reset, BorderLayout.WEST);
+            RoundButton done = new RoundButton("Done", palette.primaryStart,
+                    ThemePalette.contrastText(palette.primaryStart), 10, palette);
+            done.setPreferredSize(new Dimension(84, 32));
+            done.addActionListener(e -> dialog.dispose());
+            buttons.add(done, BorderLayout.EAST);
+            card.add(buttons, BorderLayout.SOUTH);
+
+            root.add(card, BorderLayout.CENTER);
+            root.setPreferredSize(new Dimension(480, 350));
+            dialog.setContentPane(root);
+            if (dialog.isShowing()) {
+                dialog.pack();
+                dialog.revalidate();
+                dialog.repaint();
+            }
+        }
+
+        private void apply(Runnable change, String status) {
+            change.run();
+            try {
+                settings.save();
+            } catch (Exception error) {
+                HelperFiles.log("Could not save appearance settings", error);
+            }
+            onThemeChanged.run();
+            rebuild(status);
         }
     }
 
