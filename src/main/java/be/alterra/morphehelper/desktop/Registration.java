@@ -79,6 +79,13 @@ final class Registration {
     /** Absolute path of the jar currently running, or null in tests/classes. */
     static File runningJar() {
         try {
+            String override = System.getProperty("morphe.helper.jar");
+            if (override != null && !override.trim().isEmpty()) {
+                File file = new File(override.trim()).getAbsoluteFile();
+                if (file.isFile()) {
+                    return file;
+                }
+            }
             CodeSource source = Registration.class.getProtectionDomain().getCodeSource();
             if (source == null || source.getLocation() == null) {
                 return null;

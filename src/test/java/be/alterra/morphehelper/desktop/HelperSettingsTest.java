@@ -42,6 +42,9 @@ public class HelperSettingsTest {
         assertTrue(settings.browserVerification);
         assertTrue(settings.cacheEnabled);
         assertEquals(30, settings.cacheMaxAgeDays);
+        assertEquals(ThemePalette.MODE_SYSTEM, settings.themeMode);
+        assertEquals(ThemePalette.ACCENT_AURORA, settings.themeAccent);
+        assertTrue(settings.themeTintSurfaces);
     }
 
     @Test
@@ -54,6 +57,10 @@ public class HelperSettingsTest {
         settings.maxConnections = 7;
         settings.browserVerification = false;
         settings.cacheMaxAgeDays = 7;
+        settings.themeMode = ThemePalette.MODE_AMOLED;
+        settings.themeAccent = ThemePalette.ACCENT_MINT;
+        settings.themeSchemeHex = "#12ab34";
+        settings.themeTintSurfaces = false;
         settings.save();
 
         HelperSettings loaded = HelperSettings.load();
@@ -67,6 +74,10 @@ public class HelperSettingsTest {
         assertEquals(7, loaded.maxConnections);
         assertFalse(loaded.browserVerification);
         assertEquals(7, loaded.cacheMaxAgeDays);
+        assertEquals(ThemePalette.MODE_AMOLED, loaded.themeMode);
+        assertEquals(ThemePalette.ACCENT_MINT, loaded.themeAccent);
+        assertEquals("#12AB34", loaded.themeSchemeHex);
+        assertFalse(loaded.themeTintSurfaces);
     }
 
     @Test

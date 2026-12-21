@@ -34,6 +34,10 @@ final class HelperSettings {
     boolean browserVerification = true;
     boolean cacheEnabled = true;
     int cacheMaxAgeDays = 30;
+    String themeMode = ThemePalette.MODE_SYSTEM;
+    String themeAccent = ThemePalette.ACCENT_AURORA;
+    String themeSchemeHex = "";
+    boolean themeTintSurfaces = true;
 
     private HelperSettings() {
     }
@@ -87,6 +91,16 @@ final class HelperSettings {
             settings.cacheEnabled = root.optBoolean("cacheEnabled", settings.cacheEnabled);
             settings.cacheMaxAgeDays = Math.max(1, Math.min(365,
                     root.optInt("cacheMaxAgeDays", settings.cacheMaxAgeDays)));
+            settings.themeMode = ThemePalette.normalizeMode(
+                    root.optString("themeMode", settings.themeMode));
+            settings.themeAccent = root.optString("themeAccent", settings.themeAccent);
+            if (!ThemePalette.ACCENTS.contains(settings.themeAccent)) {
+                settings.themeAccent = ThemePalette.ACCENT_AURORA;
+            }
+            settings.themeSchemeHex = ThemePalette.normalizeHex(
+                    root.optString("themeSchemeHex", ""));
+            settings.themeTintSurfaces = root.optBoolean(
+                    "themeTintSurfaces", settings.themeTintSurfaces);
             return settings;
         } catch (Exception error) {
             HelperFiles.log("Could not read settings; using defaults", error);
@@ -103,6 +117,11 @@ final class HelperSettings {
         root.put("browserVerification", browserVerification);
         root.put("cacheEnabled", cacheEnabled);
         root.put("cacheMaxAgeDays", Math.max(1, Math.min(365, cacheMaxAgeDays)));
+        root.put("themeMode", ThemePalette.normalizeMode(themeMode));
+        root.put("themeAccent", ThemePalette.ACCENTS.contains(themeAccent)
+                ? themeAccent : ThemePalette.ACCENT_AURORA);
+        root.put("themeSchemeHex", ThemePalette.normalizeHex(themeSchemeHex));
+        root.put("themeTintSurfaces", themeTintSurfaces);
         HelperFiles.writeStringAtomic(file(), root.toString(2));
     }
 

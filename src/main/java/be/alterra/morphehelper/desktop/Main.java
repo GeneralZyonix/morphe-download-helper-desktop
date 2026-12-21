@@ -19,13 +19,7 @@ public final class Main {
         try {
             if (args == null || args.length == 0) {
                 System.setProperty("awt.useSystemAAFontSettings", "on");
-                HelperSettings settings = HelperSettings.load();
-                try {
-                    Registration.registerRunningJar();
-                } catch (Exception error) {
-                    HelperFiles.log("Could not auto-register helper", error);
-                }
-                SettingsWindow.open(settings);
+                SettingsWindow.open(HelperSettings.load());
                 return 0;
             }
             switch (args[0]) {

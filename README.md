@@ -63,11 +63,18 @@ can persist between requests.
 
 ## Settings, cache, and downloads
 
-Running the jar with no arguments registers the helper and opens the settings
-window (dark desktop UI with source order, toggles, cache stats, and registration
-controls). Settings are stored in `settings.json` under the helper's per-user
-data folder:
+Running the jar with no arguments opens the settings window (dark/light desktop
+UI with source order, appearance/themes, toggles, cache stats, registration,
+and desktop-shortcut controls). **On first launch the settings stay locked and
+only the green Register helper button is enabled**; clicking it writes the
+helper's registration JSON so Morphe Desktop can find it. Settings are stored
+in `settings.json` under the helper's per-user data folder:
 
+- **Appearance** — mode (Dark, AMOLED, Light, System), all accent presets from
+  the Android helper (Original, Aurora, Mint, Forest, Gold, Sunset, Rose,
+  Berry, Ice, Ocean, Mono, Material You), a custom base colour scheme
+  (`#RRGGBB`), and the "Tint backgrounds from accent" toggle. Changes apply
+  immediately.
 - **Source order** — enable/disable and reorder sources; checked sources are
   tried from top to bottom.
 - **Multi-connection downloads** — large files (5 MB+) that support HTTP Range
@@ -77,6 +84,10 @@ data folder:
   Cloudflare challenges.
 - **Local cache** — validated APKs are cached by exact package/version/build/
   ABI request and revalidated before reuse. Clear it from the settings window.
+- **Desktop shortcut** — the **Desktop shortcut** button creates a clickable
+  launcher on the current user's Desktop (`.lnk` on Windows, `.command` on
+  macOS, `.desktop` entry on Linux). It is available once the helper is
+  registered.
 
 Limitations in this milestone:
 
@@ -121,14 +132,19 @@ short message pointing to https://adoptium.net/.
 
 ## Register with Morphe Desktop
 
-Run the jar once with no arguments to register and open the settings window:
+Run the jar once with no arguments, or double-click the launcher for your
+platform, to open the settings window:
 
 ```bash
 java -jar build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
 ```
 
-Use `--register` if you want to register without opening the window (it writes
-`be.alterra.morphehelper.desktop.json` to Morphe's per-user helper folder):
+Settings are locked until the helper is registered. Click the green
+**Register helper** button in the app; no terminal command is required.
+
+For scripts or headless setups, `--register` does the same registration without
+opening the window. It writes `be.alterra.morphehelper.desktop.json` to
+Morphe's per-user helper folder:
 
 - Windows: `%APPDATA%\Morphe\download-helpers\`
 - macOS: `~/Library/Application Support/Morphe/download-helpers/`
@@ -164,8 +180,9 @@ host name of the source that supplied the file.
 
 The unit tests cover request parsing, registration/`--morphe-describe` JSON,
 APK/XAPK validation with a tiny fixture built by `aapt2`, atomic
-progress/result writes, settings/cache round-trips, segmented HTTP Range
-downloads, GitHub asset selection, and APKCube page parsing.
+progress/result writes, settings/cache/theme round-trips, segmented HTTP Range
+downloads, GitHub asset selection, APKCube page parsing, and desktop shortcut
+creation.
 
 ## License
 
