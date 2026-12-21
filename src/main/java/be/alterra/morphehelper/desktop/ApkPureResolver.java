@@ -93,7 +93,7 @@ final class ApkPureResolver {
         }
         output.progress(null, null, "Opening APKPure download page");
         String pageHtml = browser.fetchHtml(downloadPage);
-        List<String> links = findDirectDownloadLinks(pageHtml);
+        List<String> links = findDirectDownloadLinks(pageHtml, request.packageName);
         IOException last = null;
         int tried = 0;
         for (String link : rankDirectLinks(links)) {
@@ -218,16 +218,20 @@ final class ApkPureResolver {
         return null;
     }
 
-    static List<String> findDirectDownloadLinks(String html) {
+    static List<String> findDirectDownloadLinks(String html, String packageName) {
         List<String> links = new ArrayList<>();
-        if (html == null || html.isEmpty()) {
+        if (html == null || html.isEmpty() || packageName == null || packageName.isEmpty()) {
             return links;
         }
+        String wanted = packageName.toLowerCase(Locale.US);
         Matcher matcher = Pattern.compile(
                 "href=\"(https?://(?:d|download)\\.apkpure\\.(?:com|net)/[^\"]+)\"",
                 Pattern.CASE_INSENSITIVE).matcher(html);
         while (matcher.find()) {
             String link = Http.decodeHtml(matcher.group(1)).replace(" ", "%20");
+            if (!linkMatchesPackage(link, wanted)) {
+                continue;
+            }
             if (!links.contains(link)) {
                 links.add(link);
             }
@@ -235,11 +239,33 @@ final class ApkPureResolver {
         return links;
     }
 
+    private static boolean linkMatchesPackage(String link, String packageNameLower) {
+        try {
+            java.net.URI uri = new java.net.URI(link);
+            String path = uri.getPath();
+            if (path != null) {
+                for (String segment : path.split("/")) {
+                    if (segment.isEmpty()) {
+                        continue;
+                    }
+                    String decoded = java.net.URLDecoder.decode(segment,
+                            StandardCharsets.UTF_8.name());
+                    if (decoded.equalsIgnoreCase(packageNameLower)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        String lower = link.toLowerCase(Locale.US);
+        return lower.contains("package_name=" + packageNameLower)
+                || lower.contains("package=" + packageNameLower);
+    }
+
     private List<String> rankDirectLinks(List<String> links) {
         List<String> ordered = new ArrayList<>();
         boolean splitWanted = request.prefersSplitArchive();
         boolean allowSplit = request.allowSplitArchive;
-        int abi = 0;
         String preferredAbi = request.preferredAbi();
         long preferredCode = request.preferredCode();
         List<String[]> scored = new ArrayList<>();

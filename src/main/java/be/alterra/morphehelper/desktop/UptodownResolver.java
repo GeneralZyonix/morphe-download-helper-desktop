@@ -30,16 +30,22 @@ final class UptodownResolver {
         } catch (IOException error) {
             plainError = error;
         }
+        if (isValidationFailure(plainError)) {
+            throw plainError;
+        }
         if (request.allowSplitArchive) {
             try {
                 return downloadForKind(version, "xapk");
             } catch (IOException splitError) {
-                IOException combined = new IOException("Uptodown APK failed: "
-                        + message(plainError) + "; XAPK failed: " + message(splitError));
-                if (canUseBrowserFallback(plainError) || canUseBrowserFallback(splitError)) {
+                if (isValidationFailure(splitError)) {
+                    throw splitError;
+                }
+                if (canUseBrowserFallback(plainError)
+                        && canUseBrowserFallback(splitError)) {
                     return requireBrowser();
                 }
-                throw combined;
+                throw new IOException("Uptodown APK failed: "
+                        + message(plainError) + "; XAPK failed: " + message(splitError));
             }
         }
         if (canUseBrowserFallback(plainError)) {
@@ -105,18 +111,22 @@ final class UptodownResolver {
         return orchestrator.stageLocalFile(downloaded, "uptodown.com");
     }
 
-    private static boolean canUseBrowserFallback(IOException error) {
+    private static boolean isValidationFailure(IOException error) {
         if (error == null) {
             return false;
         }
         String message = error.getMessage();
-        if (message == null) {
-            return true;
+        return message != null && (message.startsWith("Downloaded ")
+                || message.startsWith("Uptodown SHA-256 mismatch"));
+    }
+
+    private static boolean canUseBrowserFallback(IOException error) {
+        if (error == null) {
+            return false;
         }
         // A file that downloaded fine but mismatched the request would be the
         // same build on the web page, so skip a pointless Turnstile round.
-        return !(message.startsWith("Downloaded ")
-                || message.startsWith("Uptodown SHA-256 mismatch"));
+        return !isValidationFailure(error);
     }
 
     /** Dismisses cookie banners and tries the page download button if ready. */

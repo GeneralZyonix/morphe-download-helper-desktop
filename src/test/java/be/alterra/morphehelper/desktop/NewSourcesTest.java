@@ -47,12 +47,21 @@ public class NewSourcesTest {
 
     @Test
     public void apkPureParsesDirectDownloadLinks() {
-        String html = "<a href=\"https://d.apkpure.com/b/XAPK/com.example?versionCode=42&amp;nc=arm64-v8a&amp;sv=34\">"
-                + "<a href=\"https://d.apkpure.com/b/APK/com.example?version=latest\">";
-        java.util.List<String> links = ApkPureResolver.findDirectDownloadLinks(html);
+        String html = "<a href=\"https://d.apkpure.com/b/XAPK/com.example.app?versionCode=42&amp;nc=arm64-v8a&amp;sv=34\">"
+                + "<a href=\"https://d.apkpure.com/b/APK/com.example.app?version=latest\">"
+                + "<a href=\"https://d.apkpure.com/b/XAPK/com.other.promo?version=latest\">"
+                + "<a href=\"https://d.apkpure.com/b/APK/com.apkpure.aegon?version=latest\">";
+        java.util.List<String> links = ApkPureResolver.findDirectDownloadLinks(
+                html, "com.example.app");
         assertEquals(2, links.size());
+        assertTrue(links.get(0).contains("com.example.app"));
         assertTrue(links.get(0).contains("XAPK"));
         assertTrue(links.get(0).contains("nc=arm64-v8a"));
+        assertTrue(links.get(1).contains("/APK/com.example.app"));
+        for (String link : links) {
+            assertTrue(!link.contains("com.other.promo"));
+            assertTrue(!link.contains("com.apkpure.aegon"));
+        }
     }
 
     @Test
