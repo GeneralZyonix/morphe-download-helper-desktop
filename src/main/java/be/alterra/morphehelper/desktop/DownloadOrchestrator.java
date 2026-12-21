@@ -42,6 +42,7 @@ final class DownloadOrchestrator {
     private final AtomicInteger candidateCounter = new AtomicInteger();
     private final List<String> failures = new ArrayList<>();
     private final Set<String> urlsSeen = new HashSet<>();
+    private final Set<String> downloadedUrls = new HashSet<>();
     private final List<String> browserCandidates = new ArrayList<>();
     private BrowserSession browser;
 
@@ -372,6 +373,11 @@ final class DownloadOrchestrator {
 
     /** Downloads, detects the archive type, and validates one candidate. */
     Staged stageFromUrl(String url, String referer, String sourceName) throws IOException {
+        synchronized (downloadedUrls) {
+            if (downloadedUrls.contains(url)) {
+                throw new IOException("This download link was already downloaded and rejected");
+            }
+        }
         int id = candidateCounter.incrementAndGet();
         File part = new File(stagingDir, "candidate-" + id + ".part");
         if (part.exists()) {
@@ -400,6 +406,9 @@ final class DownloadOrchestrator {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
             moveWithRetry(browserFile, part);
+        }
+        synchronized (downloadedUrls) {
+            downloadedUrls.add(url);
         }
         return validateStagedPart(part, id, host);
     }
