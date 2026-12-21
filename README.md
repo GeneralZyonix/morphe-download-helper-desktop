@@ -119,15 +119,24 @@ in `settings.json` under the helper's per-user data folder:
   once the helper is registered. **Extra settings** also contains **Open data folder**.
   The main action bar only keeps **Save settings**, **General settings**,
   **Register helper**, and **Extra settings**.
-- **Extra settings  Install app.** - installs the helper jar and platform
+- **Extra settings → Install app…** - installs the helper jar and platform
   launchers into a per-user application folder, updates the Morphe registration
   to point at the installed copy, and optionally creates a desktop shortcut.
   Installed updates are placed side by side and picked up by the launchers on
   the next launch.
-- **Extra settings  Check for updates.** - checks the public GitHub releases
+- **Extra settings → Check for updates…** - checks the public GitHub releases
   feed, compares versions, downloads the release jar, verifies its SHA-256
   against `SHA256SUMS.txt`, and installs it into the per-user application
   folder. No release is published automatically.
+- **Localization** - the settings UI supports System, English, Nederlands,
+  Deutsch, Français, and Español. Choose the language under **General settings**.
+- **APKMirror browser optimization** - after the first browser clearance page,
+  same-origin app/version/variant pages are fetched with in-page browser fetch
+  and cached within the request, reducing full browser navigations.
+- **APKCube mobile flow** - the browser switches to a compact phone-sized window,
+  dismisses the consent banner, trusted-clicks Download, and holds the
+  verification button until the ring is full; if Cloudflare Turnstile appears
+  it waits for the user to complete the check in the window.
 
 Extra settings also handles the Uptodown Turnstile page: Uptodown's API is
 tried first, then the visible browser opens its download page so the user can
@@ -138,8 +147,9 @@ Limitations in this milestone:
 
 - Sites that require an interactive Cloudflare/Turnstile check open a browser
   window; the user may need to complete the check there.
-- APKCube's final download step is a best-effort browser flow and may still
-  need a manual press-and-hold check or fail on layout changes.
+- APKCube's final download step auto-clicks and holds verification, but its
+  Cloudflare Turnstile step may need a manual check in the browser window and
+  the flow can fail on layout changes.
 - GitHub automatic search requires a version and is subject to GitHub API rate
   limits.
 - Updating installs a new side-by-side jar; restart the helper to use it. The
@@ -236,7 +246,9 @@ CI runs the tests and builds the jar on every push/PR
 `.github/workflows/release.yml`, which verifies the tag matches the Gradle
 version, builds the jar, packages it with the launchers and README, and writes
 `SHA256SUMS.txt`. See [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md) for keeping
-shared parsers in sync with the Android helper.
+shared parsers in sync with the Android helper, and
+[docs/TEST_REPORT.md](docs/TEST_REPORT.md) for the latest source/app validation
+matrix.
 
 ## License
 

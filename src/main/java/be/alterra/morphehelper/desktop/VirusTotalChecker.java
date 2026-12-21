@@ -105,8 +105,16 @@ final class VirusTotalChecker {
     private final int pollAttempts;
     private final long pollDelayMs;
 
+    private static String defaultBaseUrl() {
+        String override = System.getProperty("morphe.helper.virusTotalBaseUrl");
+        if (override != null && !override.trim().isEmpty()) {
+            return override.trim();
+        }
+        return DEFAULT_BASE_URL;
+    }
+
     VirusTotalChecker() {
-        this(DEFAULT_BASE_URL, new OkHttpClient.Builder()
+        this(defaultBaseUrl(), new OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .writeTimeout(120, TimeUnit.SECONDS)

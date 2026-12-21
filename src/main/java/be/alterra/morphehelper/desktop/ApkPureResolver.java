@@ -300,12 +300,19 @@ final class ApkPureResolver {
 
     private String triggerScript() {
         String marker = request.prefersSplitArchive() ? "/XAPK/" : "/APK/";
+        String wantedPackage = request.packageName == null
+                ? "" : request.packageName.toLowerCase(Locale.US);
         return "(function(){"
+                + "var pkg=" + JSONObject.quote(wantedPackage) + ";"
                 + "var n=0;var t=setInterval(function(){n++;"
                 + "if(n>120){clearInterval(t);return;}"
                 + "var links=document.querySelectorAll('a[href]');"
                 + "for(var i=0;i<links.length;i++){var href=links[i].href||'';"
                 + "if(href.indexOf('d.apkpure.com')<0&&href.indexOf('download.apkpure.com')<0)continue;"
+                + "if(pkg.length>0){var hl=href.toLowerCase();"
+                + "var decodedHl=hl;try{decodedHl=decodeURIComponent(hl);}catch(e){}"
+                + "if(decodedHl.indexOf('/'+pkg)<0&&decodedHl.indexOf('package_name='+pkg)<0"
+                + "&&decodedHl.indexOf('package='+pkg)<0)continue;}"
                 + "if('" + marker + "'.length>1&&href.indexOf('/XAPK/')>=0"
                 + "&&'" + marker + "'!=='/XAPK/')continue;"
                 + "if('" + marker + "'==='/XAPK/'&&href.indexOf('/XAPK/')<0)continue;"
