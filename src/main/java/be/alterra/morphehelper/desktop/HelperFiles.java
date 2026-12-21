@@ -55,17 +55,34 @@ final class HelperFiles {
     }
 
     static void log(String message) {
-        String line = timestamp() + " I " + message;
-        System.err.println("[morphe-desktop-helper] " + message);
-        appendLog(line);
+        writeLog("I", message, null);
     }
 
     static void log(String message, Throwable error) {
-        String detail = error == null || error.getMessage() == null
-                ? "" : ": " + error.getMessage();
-        String line = timestamp() + " E " + message + detail;
-        System.err.println("[morphe-desktop-helper] " + message + detail);
-        appendLog(line);
+        writeLog("E", message, error);
+    }
+
+    private static void writeLog(String level, String message, Throwable error) {
+        String sanitized = LogSanitizer.sanitize(message == null ? "" : message);
+        StringBuilder detail = new StringBuilder();
+        if (error != null) {
+            String errorText = error.getClass().getSimpleName();
+            if (error.getMessage() != null && !error.getMessage().isEmpty()) {
+                errorText += ": " + error.getMessage();
+            }
+            detail.append(" [").append(LogSanitizer.sanitize(errorText)).append("]");
+            StackTraceElement[] frames = error.getStackTrace();
+            int limit = Math.min(frames.length, 10);
+            for (int i = 0; i < limit; i++) {
+                detail.append(System.lineSeparator())
+                        .append("    at ")
+                        .append(LogSanitizer.sanitize(frames[i].toString()));
+            }
+        }
+        String prefix = "E".equals(level) ? "[morphe-desktop-helper] " : "[morphe-desktop-helper] ";
+        String full = sanitized + detail;
+        System.err.println(prefix + full);
+        appendLog(timestamp() + " " + level + " " + full);
     }
 
     static File logFile() {
@@ -124,6 +141,28 @@ final class HelperFiles {
                 }
             } catch (Exception ignored) {
             }
+        }
+    }
+
+    static String sha256(File file) {
+        if (file == null || !file.isFile()) {
+            return "";
+        }
+        try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
+            java.security.MessageDigest digest =
+                    java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+            StringBuilder out = new StringBuilder();
+            for (byte b : digest.digest()) {
+                out.append(String.format(Locale.US, "%02x", b & 0xff));
+            }
+            return out.toString();
+        } catch (Exception error) {
+            return "(hash failed: " + error.getMessage() + ")";
         }
     }
 

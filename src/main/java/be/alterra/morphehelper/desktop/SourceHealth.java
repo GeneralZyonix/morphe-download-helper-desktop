@@ -82,7 +82,7 @@ final class SourceHealth {
             item.put("failures", item.optInt("failures", 0) + 1);
             item.put("lastFailureAt", System.currentTimeMillis());
             item.put("lastDurationMs", Math.max(0L, durationMs));
-            String clean = HelperOutput.cleanMessage(reason);
+            String clean = HelperOutput.cleanMessage(LogSanitizer.sanitize(reason));
             item.put("lastError", clean == null ? "" : clean);
             root.put(sourceKey, item);
             saveRoot(root);

@@ -98,7 +98,10 @@ final class BrowserSession {
         command.add("--safebrowsing-disable-download-protection");
         command.add("--window-size=1280,900");
         command.add("about:blank");
-        HelperFiles.log("Starting browser verification window: " + browser.getName());
+        HelperFiles.log("Starting browser verification window: " + browser.getName()
+                + " path=" + browser.getAbsolutePath()
+                + " profile=" + profileDir.getAbsolutePath()
+                + " port=" + port);
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
         builder.redirectError(ProcessBuilder.Redirect.DISCARD);
@@ -120,7 +123,8 @@ final class BrowserSession {
             enableDomains();
             userAgent = evaluateString("navigator.userAgent");
             opened = true;
-            HelperFiles.log("Browser ready: " + userAgent);
+            HelperFiles.log("Browser ready: " + userAgent
+                    + " pid=" + process.pid() + " port=" + port);
         } catch (IOException error) {
             close();
             throw error;
@@ -152,7 +156,9 @@ final class BrowserSession {
     /** Loads a URL in the browser window and returns the resolved DOM HTML. */
     synchronized String fetchHtml(String url) throws IOException {
         open();
+        long started = System.currentTimeMillis();
         try {
+            HelperFiles.log("Browser navigating to " + url);
             JSONObject params = new JSONObject();
             params.put("url", url);
             cdp.send("Page.navigate", params);
@@ -162,7 +168,8 @@ final class BrowserSession {
             if (html == null || html.isEmpty()) {
                 throw new IOException("Browser returned an empty page for " + url);
             }
-            HelperFiles.log("Browser loaded " + url + " (" + html.length() + " chars)");
+            HelperFiles.log("Browser loaded " + url + " (" + html.length() + " chars, "
+                    + (System.currentTimeMillis() - started) + " ms)");
             return html;
         } catch (IOException error) {
             HelperFiles.log("Browser page load failed", error);
@@ -220,6 +227,8 @@ final class BrowserSession {
     }
 
     synchronized void close() {
+        HelperFiles.log("Closing browser session"
+                + (process == null ? "" : " pid=" + process.pid()));
         try {
             if (cdp != null) {
                 try {
@@ -263,9 +272,11 @@ final class BrowserSession {
     }
 
     private void waitForPage(String requestedUrl) throws IOException {
-        long deadline = System.currentTimeMillis() + PAGE_READY_TIMEOUT_MS;
+        long started = System.currentTimeMillis();
+        long deadline = started + PAGE_READY_TIMEOUT_MS;
         long lastStatusAt = 0;
         String lastTitle = "";
+        boolean challengeLogged = false;
         while (System.currentTimeMillis() < deadline) {
             JSONObject state = pageState();
             if (state != null) {
@@ -274,15 +285,25 @@ final class BrowserSession {
                 String href = state.optString("url", "");
                 String text = state.optString("text", "");
                 lastTitle = title;
-                if ("complete".equals(ready) && !isChallenge(title, text, href)) {
+                boolean challenge = isChallenge(title, text, href);
+                if (challenge && !challengeLogged) {
+                    challengeLogged = true;
+                    HelperFiles.log("Browser challenge detected for " + requestedUrl
+                            + ": title=" + title + " url=" + href);
+                }
+                if ("complete".equals(ready) && !challenge) {
                     if (href.startsWith("chrome-error://")) {
                         throw new IOException("Browser could not load " + requestedUrl);
                     }
+                    HelperFiles.log("Browser page ready: title=" + title
+                            + " url=" + href + " elapsedMs="
+                            + (System.currentTimeMillis() - started)
+                            + (challengeLogged ? " (challenge cleared)" : ""));
                     // Give scripts a tiny moment to finish wiring download links.
                     sleep(250);
                     return;
                 }
-                if (isChallenge(title, text, href)) {
+                if (challenge) {
                     long now = System.currentTimeMillis();
                     if (now - lastStatusAt > 8_000L) {
                         lastStatusAt = now;
@@ -292,6 +313,9 @@ final class BrowserSession {
             }
             sleep(500);
         }
+        HelperFiles.log("Browser verification timed out for " + requestedUrl
+                + " title=" + lastTitle + " elapsedMs="
+                + (System.currentTimeMillis() - started));
         throw new IOException("Browser verification timed out"
                 + (lastTitle.isEmpty() ? "" : " (" + lastTitle + ")"));
     }
@@ -415,6 +439,8 @@ final class BrowserSession {
         DownloadState state = new DownloadState(listener);
         cdp.eventHandler = event -> handleDownloadEvent(state, event);
         try {
+            HelperFiles.log("Browser download navigate " + url
+                    + " referer=" + (referer == null ? "" : referer));
             JSONObject params = new JSONObject();
             params.put("url", url);
             try {
@@ -454,6 +480,8 @@ final class BrowserSession {
         DownloadState state = new DownloadState(listener);
         cdp.eventHandler = event -> handleDownloadEvent(state, event);
         try {
+            HelperFiles.log("Browser page download trigger " + downloadDir.getAbsolutePath()
+                    + " scriptChars=" + (script == null ? 0 : script.length()));
             evaluateString(script);
             return waitForBrowserDownload(state, downloadDir, "page download", 180_000L);
         } finally {
@@ -531,12 +559,15 @@ final class BrowserSession {
             if (!name.isEmpty()) {
                 state.suggestedFilename = name;
             }
+            HelperFiles.log("Browser download began: suggestedFile=" + name
+                    + " url=" + params.optString("url", ""));
         } else if ("Browser.downloadProgress".equals(method)) {
             String guid = params.optString("guid", "");
             if (state.guid != null && !state.guid.isEmpty()
                     && !state.guid.equals(guid)) {
                 return;
             }
+            String previousState = state.state;
             state.state = params.optString("state", "");
             long received = params.optLong("receivedBytes", -1L);
             long total = params.optLong("totalBytes", -1L);
@@ -545,6 +576,14 @@ final class BrowserSession {
             }
             if ("completed".equals(state.state)) {
                 state.completed = true;
+                if (!"completed".equals(previousState)) {
+                    HelperFiles.log("Browser download completed: received="
+                            + received + " total=" + total
+                            + " file=" + state.suggestedFilename);
+                }
+            } else if ("canceled".equals(state.state)
+                    && !"canceled".equals(previousState)) {
+                HelperFiles.log("Browser download canceled by browser");
             }
         }
     }

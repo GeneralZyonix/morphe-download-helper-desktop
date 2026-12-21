@@ -58,6 +58,8 @@ final class CacheStore {
             long savedAt = meta.optLong("savedAt", 0L);
             long maxAge = Math.max(1, settings.cacheMaxAgeDays) * 24L * 60L * 60L * 1000L;
             if (savedAt <= 0 || System.currentTimeMillis() - savedAt > maxAge) {
+                HelperFiles.log("Cache entry expired for " + request.packageName
+                        + " " + request.versionOrAny());
                 removeEntry(key);
                 return null;
             }
@@ -67,11 +69,14 @@ final class CacheStore {
             }
             File data = new File(cacheDir(), fileName);
             if (!data.isFile()) {
+                HelperFiles.log("Cache data file missing for " + request.packageName
+                        + " " + request.versionOrAny());
                 removeEntry(key);
                 return null;
             }
             String type = meta.optString("archiveType", "");
             if (!ArchiveInspector.isAllowedExtension(type)) {
+                HelperFiles.log("Cache entry has invalid archive type: " + type);
                 removeEntry(key);
                 return null;
             }
@@ -115,7 +120,10 @@ final class CacheStore {
             meta.put("versionCode", request.preferredCode());
             HelperFiles.writeStringAtomic(new File(dir, "cache-" + key + ".json"),
                     meta.toString(2));
-            HelperFiles.log("Cached validated " + type + " for " + request.packageName);
+            HelperFiles.log("Cached validated " + type + " for " + request.packageName
+                    + " " + request.versionOrAny()
+                    + " source=" + (sourceHost == null ? "" : sourceHost)
+                    + " size=" + data.length());
             pruneOldEntries();
         } catch (Exception error) {
             HelperFiles.log("Could not store cache entry", error);
@@ -211,8 +219,15 @@ final class CacheStore {
             if (totalBytes <= maxBytes) {
                 break;
             }
+            HelperFiles.log("Cache size limit exceeded; removing oldest entry "
+                    + entry.key + " (" + entry.size + " bytes)");
             removeEntry(entry.key);
             totalBytes -= entry.size;
+        }
+        if (entries.size() > 0) {
+            HelperFiles.log("Cache prune complete: remainingBytes=" + totalBytes
+                    + " maxBytes=" + maxBytes + " maxAgeDays="
+                    + settings.cacheMaxAgeDays);
         }
     }
 

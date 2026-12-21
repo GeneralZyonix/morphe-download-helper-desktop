@@ -573,15 +573,44 @@ final class SettingsWindow {
         });
         timer.start();
         refresh.run();
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel buttons = new JPanel(new BorderLayout());
         buttons.setOpaque(false);
         buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        JLabel savedLabel = new JLabel(" ");
+        savedLabel.setForeground(palette.muted);
+        savedLabel.setFont(font(Font.PLAIN, 11));
+        JPanel actionButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actionButtons.setOpaque(false);
         RoundButton copy = new RoundButton("Copy", palette.row, palette.text, 10, palette);
-        copy.setPreferredSize(new Dimension(80, 30));
+        copy.setPreferredSize(new Dimension(76, 30));
         copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard()
                 .setContents(new StringSelection(area.getText()), null));
+        RoundButton save = new RoundButton("Save...", palette.row, palette.text, 10, palette);
+        save.setPreferredSize(new Dimension(80, 30));
+        save.addActionListener(e -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle("Save helper log");
+            String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
+                    java.util.Locale.US).format(new java.util.Date());
+            chooser.setSelectedFile(new File("morphe-helper-log-" + stamp + ".txt"));
+            if (chooser.showSaveDialog(dialog) != JFileChooser.APPROVE_OPTION) {
+                return;
+            }
+            File target = chooser.getSelectedFile();
+            if (target == null) {
+                return;
+            }
+            try {
+                HelperFiles.writeStringAtomic(target, HelperFiles.readLog());
+                savedLabel.setText("Saved " + target.getName());
+                savedLabel.setForeground(palette.green);
+            } catch (Exception error) {
+                savedLabel.setText("Could not save log");
+                savedLabel.setForeground(palette.red);
+            }
+        });
         RoundButton clear = new RoundButton("Clear", palette.row, palette.text, 10, palette);
-        clear.setPreferredSize(new Dimension(80, 30));
+        clear.setPreferredSize(new Dimension(76, 30));
         clear.addActionListener(e -> {
             HelperFiles.clearLog();
             area.setText("No log entries yet.");
@@ -604,9 +633,12 @@ final class SettingsWindow {
                 timer.stop();
             }
         });
-        buttons.add(copy);
-        buttons.add(clear);
-        buttons.add(close);
+        actionButtons.add(copy);
+        actionButtons.add(save);
+        actionButtons.add(clear);
+        actionButtons.add(close);
+        buttons.add(savedLabel, BorderLayout.CENTER);
+        buttons.add(actionButtons, BorderLayout.EAST);
         card.add(buttons, BorderLayout.SOUTH);
         root.add(card, BorderLayout.CENTER);
         dialog.setContentPane(root);

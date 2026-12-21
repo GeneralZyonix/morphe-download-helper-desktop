@@ -174,10 +174,17 @@ final class Http {
                 builder.header(entry.getKey(), entry.getValue());
             }
         }
-        HelperFiles.log("GET " + url);
+        HelperFiles.log("GET " + url
+                + (referer != null && !referer.isEmpty() ? " referer=" + referer : ""));
+        long started = System.currentTimeMillis();
         try (Response response = client.newCall(builder.build()).execute()) {
+            long elapsed = System.currentTimeMillis() - started;
             if (!response.isSuccessful()) {
                 int code = response.code();
+                HelperFiles.log("GET " + url + " -> HTTP " + code
+                        + " type=" + response.header("Content-Type")
+                        + " length=" + response.header("Content-Length")
+                        + " ms=" + elapsed);
                 if (browser != null && isBrowserChallengeStatus(code, url)) {
                     response.close();
                     return browserFetch(url);
@@ -187,22 +194,38 @@ final class Http {
             ResponseBody body = response.body();
             String text = body == null ? "" : body.string();
             HelperFiles.log("GET " + url + " -> HTTP " + response.code()
-                    + " (" + text.length() + " chars)");
+                    + " type=" + response.header("Content-Type")
+                    + " length=" + response.header("Content-Length")
+                    + " chars=" + text.length()
+                    + " ms=" + (System.currentTimeMillis() - started)
+                    + " finalHost=" + hostOf(response.request().url().toString()));
             if (browser != null && looksLikeChallengeHtml(text)) {
                 return browserFetch(url);
             }
             return text;
+        } catch (IOException error) {
+            if (!(error instanceof StatusException)) {
+                HelperFiles.log("GET " + url + " failed: "
+                        + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : ": " + error.getMessage())
+                        + " ms=" + (System.currentTimeMillis() - started));
+            }
+            throw error;
         }
     }
 
     private String browserFetch(String url) throws IOException {
         String cached = browserHtmlCache.get(url);
         if (cached != null) {
+            HelperFiles.log("Using cached browser HTML for " + url);
             return cached;
         }
         HelperFiles.log("Using browser verification for " + url);
         String html = browser.fetchHtml(url);
-        cookieJar.importCookies(browser.cookies());
+        java.util.List<Cookie> cookies = browser.cookies();
+        HelperFiles.log("Browser returned " + (html == null ? 0 : html.length())
+                + " chars and " + cookies.size() + " cookie(s) for " + url);
+        cookieJar.importCookies(cookies);
         if (html != null && !html.isEmpty()) {
             browserHtmlCache.put(url, html);
         }
@@ -246,7 +269,10 @@ final class Http {
             if (!response.isSuccessful()) {
                 throw new StatusException(response.code(), url);
             }
-            return response.request().url().toString();
+            String finalUrl = response.request().url().toString();
+            HelperFiles.log("Resolved final URL " + url + " -> " + finalUrl
+                    + " (HTTP " + response.code() + ")");
+            return finalUrl;
         }
     }
 
@@ -311,7 +337,9 @@ final class Http {
             if (append) {
                 builder.header("Range", "bytes=" + existing + "-");
             }
-            HelperFiles.log("DOWNLOAD " + url + (append ? " (resume at " + existing + ")" : ""));
+            long attemptStarted = System.currentTimeMillis();
+            HelperFiles.log("DOWNLOAD " + url + (append ? " (resume at " + existing + ")" : "")
+                    + " attempt=" + attempt);
             try (Response response = downloadClient.newCall(builder.build()).execute()) {
                 int code = response.code();
                 if (code == 416 && append) {
@@ -332,6 +360,14 @@ final class Http {
                 if (body == null) {
                     throw new IOException("Empty response");
                 }
+                HelperFiles.log("DOWNLOAD " + url + " -> HTTP " + code
+                        + " type=" + contentType
+                        + " length=" + body.contentLength()
+                        + " contentDisposition=" + response.header("Content-Disposition")
+                        + " server=" + response.header("Server")
+                        + " acceptRanges=" + response.header("Accept-Ranges")
+                        + " contentRange=" + response.header("Content-Range")
+                        + " finalHost=" + hostOf(response.request().url().toString()));
                 boolean resume = append && code == 206;
                 long bodyLength = body.contentLength();
                 long total = bodyLength >= 0 ? (resume ? existing + bodyLength : bodyLength) : -1L;
@@ -351,10 +387,16 @@ final class Http {
                         }
                     }
                 }
-                HelperFiles.log("Downloaded " + url + " -> " + written + " bytes");
+                HelperFiles.log("Downloaded " + url + " -> " + written + " bytes in "
+                        + (System.currentTimeMillis() - attemptStarted) + " ms");
+
                 return written;
             } catch (IOException error) {
                 last = error;
+                HelperFiles.log("Download attempt " + attempt + " failed for " + url
+                        + " after " + (System.currentTimeMillis() - attemptStarted)
+                        + " ms: " + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : ": " + error.getMessage()));
                 if (error instanceof StatusException) {
                     int code = ((StatusException) error).code;
                     if (code >= 400 && code < 500 && code != 408 && code != 429) {
@@ -398,6 +440,9 @@ final class Http {
         long total;
         try (Response response = downloadClient.newCall(probe.build()).execute()) {
             int code = response.code();
+            HelperFiles.log("Segmented probe " + url + " -> HTTP " + code
+                    + " contentRange=" + response.header("Content-Range")
+                    + " type=" + response.header("Content-Type"));
             if (code == 403 || code == 429) {
                 throw new StatusException(code, url);
             }
@@ -406,6 +451,7 @@ final class Http {
             }
             total = contentRangeTotal(response.header("Content-Range"));
             if (total < SEGMENT_MIN_BYTES) {
+                HelperFiles.log("Segmented download skipped: total=" + total);
                 return -1L;
             }
         }
@@ -433,8 +479,9 @@ final class Http {
         if (segments.size() < 2) {
             return -1L;
         }
+        long segmentedStarted = System.currentTimeMillis();
         HelperFiles.log("Segmented download: " + segments.size()
-                + " connections, " + total + " bytes");
+                + " connections, " + total + " bytes, ranges=" + ranges.size());
         AtomicLong done = new AtomicLong();
         ExecutorService pool = Executors.newFixedThreadPool(segments.size());
         boolean success = false;
@@ -489,7 +536,8 @@ final class Http {
         if (listener != null) {
             listener.onProgress(total, total);
         }
-        HelperFiles.log("Segmented download complete: " + length + " bytes");
+        HelperFiles.log("Segmented download complete: " + length + " bytes in "
+                + (System.currentTimeMillis() - segmentedStarted) + " ms");
         return length;
     }
 
@@ -548,6 +596,9 @@ final class Http {
                 }
             } catch (IOException error) {
                 last = error;
+                HelperFiles.log("Segment " + start + "-" + end + " attempt "
+                        + attempt + " failed: " + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : ": " + error.getMessage()));
                 //noinspection ResultOfMethodCallIgnored
                 seg.delete();
                 if (error.getMessage() != null

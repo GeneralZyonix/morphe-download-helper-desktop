@@ -88,8 +88,15 @@ in `settings.json` under the helper's per-user data folder:
   for** (days) and **Maximum size** cache limits.
 - **Extra settings → Source status…** — per-source attempt/success/failure
   counts, last duration, last error, and a Reset stats button.
-- **Extra settings → View log…** — rolling local helper log viewer with Copy and
-  Clear (also written to `logs/helper.log` under the data folder).
+- **Extra settings → View log…** — detailed rolling helper log viewer with
+  **Copy**, **Save...**, and **Clear** (also written to `logs/helper.log` under
+  the data folder). Each request logs the helper/Java/OS environment, complete
+  request fields, settings snapshot, source order and attempts with durations,
+  HTTP statuses/content types/timings, browser steps/challenge state/download
+  events, cache decisions, validation metadata (package/version/versionCode/
+  minSdk/size) and delivered SHA-256. User home paths, URL tokens/keys/
+  signatures, and Authorization/Cookie headers are redacted automatically so
+  logs are safer to share with issue reports.
 - **Extra settings → Back up settings… / Import settings… / Reset settings…** —
   JSON settings backup, restore with confirmation, and full settings reset.
 - **Extra settings → Create desktop shortcut…** — asks for confirmation first, then

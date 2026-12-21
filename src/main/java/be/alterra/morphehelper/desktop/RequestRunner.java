@@ -17,6 +17,20 @@ final class RequestRunner {
         File absolute = requestFile.getAbsoluteFile();
         File requestDir = absolute.getParentFile();
         HelperOutput output = new HelperOutput(requestDir);
+        long requestStarted = System.currentTimeMillis();
+        HelperFiles.log("===== Helper request start =====");
+        HelperFiles.log("Helper version=" + BuildInfo.version()
+                + " protocol=1 java=" + System.getProperty("java.version")
+                + " vendor=" + System.getProperty("java.vendor")
+                + " os=" + System.getProperty("os.name") + " "
+                + System.getProperty("os.version") + " arch="
+                + System.getProperty("os.arch")
+                + " locale=" + java.util.Locale.getDefault()
+                + " timezone=" + java.util.TimeZone.getDefault().getID()
+                + " cpus=" + Runtime.getRuntime().availableProcessors()
+                + " maxMemoryMb=" + (Runtime.getRuntime().maxMemory() / (1024 * 1024)));
+        HelperFiles.log("Data dir=" + HelperPaths.dataDir().getAbsolutePath()
+                + " request file=" + absolute.getAbsolutePath());
         HelperRequest request;
         try {
             request = HelperRequest.load(absolute);
@@ -27,10 +41,35 @@ final class RequestRunner {
         }
         HelperFiles.log("Request " + request.requestId + " for "
                 + request.packageName + " " + request.versionOrAny()
+                + " appName=" + request.appName
+                + " versionCodes=" + java.util.Arrays.toString(request.versionCodes)
+                + " deviceVersionCode=" + request.deviceVersionCode
+                + " minSdk=" + request.minSdk
+                + " compatibleVersions=" + java.util.Arrays.toString(
+                request.compatibleVersionNames)
+                + " abis=" + java.util.Arrays.toString(request.supportedAbis)
+                + " formFactor=" + request.formFactor
                 + " fileType=" + request.fileType
                 + " split=" + request.allowSplitArchive
-                + " formFactor=" + request.formFactor);
+                + " stockInstallRequired=" + request.stockInstallRequired
+                + " caller=" + request.callerName + " " + request.callerVersion
+                + " webSearchUrl=" + request.webSearchUrl
+                + " fallbackWebUrl=" + request.fallbackWebUrl
+                + " outputDir=" + request.outputDir.getAbsolutePath());
         HelperSettings settings = HelperSettings.load();
+        HelperFiles.log("Settings: enabledSources=" + settings.enabledSources()
+                + " sourceOrder=" + settings.sourceOrder
+                + " disabled=" + settings.disabledSources
+                + " multiConnection=" + settings.multiConnectionDownloads
+                + " maxConnections=" + settings.maxConnections
+                + " browserVerification=" + settings.browserVerification
+                + " cacheEnabled=" + settings.cacheEnabled
+                + " cacheMaxAgeDays=" + settings.cacheMaxAgeDays
+                + " cacheMaxSizeMb=" + settings.cacheMaxSizeMb
+                + " theme=" + settings.themeMode + "/" + settings.themeAccent);
+        CacheStore.Stats beforeCache = CacheStore.stats();
+        HelperFiles.log("Cache before request: files=" + beforeCache.files
+                + " bytes=" + beforeCache.bytes);
         Http http = new Http();
         http.configureDownloads(settings.multiConnectionDownloads,
                 settings.maxConnections);
@@ -51,6 +90,7 @@ final class RequestRunner {
         Exception lastError = null;
         for (int i = 0; i < attempts.size(); i++) {
             HelperRequest attempt = attempts.get(i);
+            long attemptStarted = System.currentTimeMillis();
             if (i > 0) {
                 HelperFiles.log("Exact version unavailable; trying compatible version "
                         + attempt.versionName);
@@ -63,16 +103,27 @@ final class RequestRunner {
                 DownloadOrchestrator.Staged staged = orchestrator.resolve();
                 File delivered = orchestrator.deliver(staged);
                 output.result(null, staged.sourceHost);
-                HelperFiles.log("Delivered " + delivered.getAbsolutePath());
+                long elapsed = System.currentTimeMillis() - attemptStarted;
+                HelperFiles.log("Delivered " + delivered.getAbsolutePath()
+                        + " source=" + staged.sourceHost
+                        + " cache=" + staged.fromCache
+                        + " archiveType=" + staged.archiveType
+                        + " size=" + delivered.length()
+                        + " sha256=" + HelperFiles.sha256(delivered)
+                        + " attemptMs=" + elapsed
+                        + " totalMs=" + (System.currentTimeMillis() - requestStarted));
                 return EXIT_OK;
             } catch (Exception error) {
                 lastError = error;
-                HelperFiles.log("Attempt " + attempt.versionOrAny() + " failed",
+                HelperFiles.log("Attempt " + attempt.versionOrAny() + " failed after "
+                        + (System.currentTimeMillis() - attemptStarted) + " ms",
                         error);
             } finally {
                 orchestrator.cleanup();
             }
         }
+        HelperFiles.log("===== Helper request failed totalMs="
+                + (System.currentTimeMillis() - requestStarted) + " =====");
         writeFailure(output, lastError == null ? "Download failed"
                 : lastError.getMessage());
         return EXIT_FAILED;

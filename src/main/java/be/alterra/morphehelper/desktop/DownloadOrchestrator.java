@@ -115,10 +115,13 @@ final class DownloadOrchestrator {
 
     private Staged tryCache() {
         if (!settings.cacheEnabled) {
+            HelperFiles.log("Cache: disabled");
             return null;
         }
         CacheStore.Cached cached = CacheStore.lookup(request, settings);
         if (cached == null) {
+            HelperFiles.log("Cache: miss for " + request.packageName + " "
+                    + request.versionOrAny());
             return null;
         }
         int id = candidateCounter.incrementAndGet();
@@ -126,10 +129,18 @@ final class DownloadOrchestrator {
         try {
             Files.copy(cached.file.toPath(), staged.toPath(),
                     StandardCopyOption.REPLACE_EXISTING);
-            ApkValidator.validate(staged, request);
+            ApkValidator.Result result = ApkValidator.validate(staged, request);
             output.progress(null, null, "Using validated cached APK");
             HelperFiles.log("Cache hit for " + request.packageName
-                    + " " + request.versionOrAny());
+                    + " " + request.versionOrAny()
+                    + " source=" + cached.sourceHost
+                    + " archiveType=" + result.archiveType
+                    + " package=" + result.metadata.packageName
+                    + " version=" + result.metadata.versionName
+                    + " versionCode=" + result.metadata.versionCode
+                    + " minSdk=" + result.metadata.minSdk
+                    + " size=" + staged.length()
+                    + " sha256=" + HelperFiles.sha256(staged));
             return new Staged(staged, cached.archiveType, cached.sourceHost, true);
         } catch (Exception error) {
             HelperFiles.log("Cached APK was no longer valid", error);
@@ -143,6 +154,8 @@ final class DownloadOrchestrator {
         if (BrowserSession.findBrowser() == null) {
             throw new IOException("No Chrome, Edge, Chromium, or Brave browser found");
         }
+        HelperFiles.log("Browser fallback: candidates=" + browserCandidates
+                + " browserVerification=" + settings.browserVerification);
         output.progress(null, null, "Opening browser verification");
         browser = new BrowserSession(HelperPaths.browserProfileDir(),
                 message -> output.progress(null, null, message));
@@ -232,27 +245,33 @@ final class DownloadOrchestrator {
     private Staged trySource(String name, Callable<Staged> action) {
         String sourceKey = sourceKeyFor(name);
         long started = System.currentTimeMillis();
+        HelperFiles.log("Trying source " + name
+                + (sourceKey == null ? "" : " [" + sourceKey + "]"));
         try {
             Staged staged = action.call();
+            long elapsed = System.currentTimeMillis() - started;
             if (staged != null) {
                 HelperFiles.log("Source " + name + " delivered "
-                        + staged.file.getName());
+                        + staged.file.getName() + " in " + elapsed + " ms");
                 if (sourceKey != null) {
-                    SourceHealth.recordSuccess(sourceKey,
-                            System.currentTimeMillis() - started);
+                    SourceHealth.recordSuccess(sourceKey, elapsed);
                 }
+            } else {
+                HelperFiles.log("Source " + name + " returned no file in "
+                        + elapsed + " ms");
             }
             return staged;
         } catch (Exception error) {
+            long elapsed = System.currentTimeMillis() - started;
             String reason = error.getMessage();
             if (reason == null || reason.trim().isEmpty()) {
                 reason = error.getClass().getSimpleName();
             }
-            HelperFiles.log(name + " failed: " + reason);
+            HelperFiles.log(name + " failed after " + elapsed + " ms ("
+                    + error.getClass().getSimpleName() + "): " + reason);
             failures.add(name + ": " + HelperOutput.cleanMessage(reason));
             if (sourceKey != null) {
-                SourceHealth.recordFailure(sourceKey, reason,
-                        System.currentTimeMillis() - started);
+                SourceHealth.recordFailure(sourceKey, reason, elapsed);
             }
             return null;
         }
@@ -473,13 +492,25 @@ final class DownloadOrchestrator {
         Files.move(part.toPath(), typed.toPath(), StandardCopyOption.REPLACE_EXISTING);
         output.progress(null, null, "Checking the file");
         try {
-            ApkValidator.validate(typed, request);
+            ApkValidator.Result result = ApkValidator.validate(typed, request);
+            HelperFiles.log("Validated " + type + " from " + host
+                    + ": package=" + result.metadata.packageName
+                    + " version=" + result.metadata.versionName
+                    + " versionCode=" + result.metadata.versionCode
+                    + " minSdk=" + result.metadata.minSdk
+                    + " requestedVersion=" + request.versionOrAny()
+                    + " requestedCodes=" + java.util.Arrays.toString(
+                    request.validationCodes())
+                    + " size=" + typed.length()
+                    + " sha256=" + HelperFiles.sha256(typed));
         } catch (IOException error) {
+            HelperFiles.log("Rejected " + type + " from " + host + " ("
+                    + error.getClass().getSimpleName() + "): " + error.getMessage()
+                    + " size=" + typed.length());
             //noinspection ResultOfMethodCallIgnored
             typed.delete();
             throw error;
         }
-        HelperFiles.log("Validated " + type + " from " + host);
         return new Staged(typed, type, host);
     }
 
@@ -510,6 +541,10 @@ final class DownloadOrchestrator {
         if (settings.cacheEnabled && !staged.fromCache) {
             CacheStore.store(staged.file, request, staged.sourceHost);
         }
+        HelperFiles.log("Delivering archiveType=" + staged.archiveType
+                + " fromCache=" + staged.fromCache
+                + " source=" + staged.sourceHost
+                + " size=" + staged.file.length());
         File target = new File(request.outputDir,
                 outputName(staged.archiveType));
         if (target.exists()) {
