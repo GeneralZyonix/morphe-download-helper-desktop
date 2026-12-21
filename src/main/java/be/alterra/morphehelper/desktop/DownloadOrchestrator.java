@@ -13,24 +13,31 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Tries the enabled headless sources and returns one validated APK file. */
+/** Tries the configured sources and returns one validated APK file. */
 final class DownloadOrchestrator {
 
     static final class Staged {
         final File file;
         final String archiveType;
         final String sourceHost;
+        final boolean fromCache;
 
         Staged(File file, String archiveType, String sourceHost) {
+            this(file, archiveType, sourceHost, false);
+        }
+
+        Staged(File file, String archiveType, String sourceHost, boolean fromCache) {
             this.file = file;
             this.archiveType = archiveType;
             this.sourceHost = sourceHost;
+            this.fromCache = fromCache;
         }
     }
 
     private final HelperRequest request;
     private final HelperOutput output;
     private final Http http;
+    private final HelperSettings settings;
     private final File stagingDir;
     private final AtomicInteger candidateCounter = new AtomicInteger();
     private final List<String> failures = new ArrayList<>();
@@ -39,10 +46,11 @@ final class DownloadOrchestrator {
     private BrowserSession browser;
 
     DownloadOrchestrator(HelperRequest request, HelperOutput output,
-                         File requestDir, Http http) {
+                         File requestDir, Http http, HelperSettings settings) {
         this.request = request;
         this.output = output;
         this.http = http;
+        this.settings = settings == null ? HelperSettings.defaults() : settings;
         this.stagingDir = new File(requestDir, "helper-work");
     }
 
@@ -53,34 +61,84 @@ final class DownloadOrchestrator {
         boolean forceBrowser = "1".equals(System.getenv("MORPHE_HELPER_FORCE_BROWSER"));
         Staged staged = null;
         if (!forceBrowser) {
-            staged = trySource("Morphe link", () -> tryMorpheWebSearch());
-            if (staged == null) {
-                staged = trySource("Morphe resolver", () -> tryMorpheResolver());
+            staged = trySource("Cache", () -> tryCache());
+            if (staged != null) {
+                return staged;
             }
-            if (staged == null) {
-                staged = trySource("F-Droid",
-                        () -> new FdroidResolver(this, request, http).resolve());
-            }
-            if (staged == null) {
-                staged = trySource("APKPure",
-                        () -> new ApkPureResolver(this, request, http).resolve());
-            }
-            if (staged == null) {
-                staged = trySource("Uptodown",
-                        () -> new UptodownResolver(this, request).resolve());
-            }
-            if (staged == null) {
-                staged = trySource("APKMirror",
-                        () -> new ApkMirrorResolver(this, request, http, output).resolveSearch());
+            for (String source : settings.enabledSources()) {
+                staged = tryConfiguredSource(source);
+                if (staged != null) {
+                    return staged;
+                }
             }
         }
-        if (staged == null) {
+        if (staged == null && settings.browserVerification) {
             staged = trySource("Browser verification", () -> tryBrowserFallback());
         }
         if (staged == null) {
             throw new IOException(failureSummary());
         }
         return staged;
+    }
+
+    private Staged tryConfiguredSource(String source) {
+        switch (source) {
+            case HelperSettings.SOURCE_MORPHE: {
+                Staged staged = trySource("Morphe link", () -> tryMorpheWebSearch());
+                if (staged == null) {
+                    staged = trySource("Morphe resolver", () -> tryMorpheResolver());
+                }
+                return staged;
+            }
+            case HelperSettings.SOURCE_APKMIRROR:
+                return trySource("APKMirror",
+                        () -> new ApkMirrorResolver(
+                                this, request, http, output).resolveSearch());
+            case HelperSettings.SOURCE_APKPURE:
+                return trySource("APKPure",
+                        () -> new ApkPureResolver(this, request, http).resolve());
+            case HelperSettings.SOURCE_APKCUBE:
+                return trySource("APKCube",
+                        () -> new ApkCubeResolver(
+                                this, request, http, output, null).resolve());
+            case HelperSettings.SOURCE_UPTODOWN:
+                return trySource("Uptodown",
+                        () -> new UptodownResolver(this, request).resolve());
+            case HelperSettings.SOURCE_FDROID:
+                return trySource("F-Droid",
+                        () -> new FdroidResolver(this, request, http).resolve());
+            case HelperSettings.SOURCE_GITHUB:
+                return trySource("GitHub",
+                        () -> new GitHubResolver(this, request, http).resolve());
+            default:
+                return null;
+        }
+    }
+
+    private Staged tryCache() {
+        if (!settings.cacheEnabled) {
+            return null;
+        }
+        CacheStore.Cached cached = CacheStore.lookup(request, settings);
+        if (cached == null) {
+            return null;
+        }
+        int id = candidateCounter.incrementAndGet();
+        File staged = new File(stagingDir, "cached-" + id + "." + cached.archiveType);
+        try {
+            Files.copy(cached.file.toPath(), staged.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+            ApkValidator.validate(staged, request);
+            output.progress(null, null, "Using validated cached APK");
+            HelperFiles.log("Cache hit for " + request.packageName
+                    + " " + request.versionOrAny());
+            return new Staged(staged, cached.archiveType, cached.sourceHost, true);
+        } catch (Exception error) {
+            HelperFiles.log("Cached APK was no longer valid", error);
+            //noinspection ResultOfMethodCallIgnored
+            staged.delete();
+            return null;
+        }
     }
 
     private Staged tryBrowserFallback() throws IOException {
@@ -104,13 +162,27 @@ final class DownloadOrchestrator {
                 HelperFiles.log("Browser link failed", error);
             }
         }
-        try {
-            return new ApkMirrorResolver(this, request, http, output).resolveSearch();
-        } catch (Exception error) {
-            throw new IOException("Browser verification could not find the APK: "
-                    + (error.getMessage() == null
-                    ? error.getClass().getSimpleName() : error.getMessage()), error);
+        IOException last = null;
+        if (settings.isSourceEnabled(HelperSettings.SOURCE_APKMIRROR)) {
+            try {
+                return new ApkMirrorResolver(this, request, http, output).resolveSearch();
+            } catch (IOException error) {
+                last = error;
+                HelperFiles.log("APKMirror browser search failed", error);
+            }
         }
+        if (settings.isSourceEnabled(HelperSettings.SOURCE_APKCUBE)) {
+            try {
+                return new ApkCubeResolver(
+                        this, request, http, output, browser).resolveWithBrowser();
+            } catch (IOException error) {
+                last = error;
+                HelperFiles.log("APKCube browser flow failed", error);
+            }
+        }
+        throw new IOException("Browser verification could not find the APK"
+                + (last == null || last.getMessage() == null
+                ? "" : ": " + last.getMessage()), last);
     }
 
     private Staged trySource(String name, Callable<Staged> action) {
@@ -192,7 +264,6 @@ final class DownloadOrchestrator {
             }
         }
         String host = Http.hostOf(url);
-        String lower = url.toLowerCase();
         if (isDirectFileUrl(url, host)) {
             return stageFromUrl(url, null, label);
         }
@@ -203,11 +274,21 @@ final class DownloadOrchestrator {
         if (Http.isHost(host, "apkpure.com")) {
             return new ApkPureResolver(this, request, http).resolve();
         }
+        if (Http.isHost(host, "apkcube.com")) {
+            return new ApkCubeResolver(this, request, http, output, browser).resolve();
+        }
         if (Http.isHost(host, "uptodown.com")) {
             return new UptodownResolver(this, request).resolve();
         }
         if (Http.isHost(host, "f-droid.org")) {
             return new FdroidResolver(this, request, http).resolve();
+        }
+        if (Http.isHost(host, "github.com") || Http.isHost(host, "gitlab.com")
+                || Http.isHost(host, "codeberg.org")) {
+            ReleaseRepo repo = ReleaseRepo.parse(url);
+            if (repo != null) {
+                return new GitHubResolver(this, request, http).resolveRepo(repo);
+            }
         }
         throw new IOException("Unsupported link host: " + host);
     }
@@ -229,6 +310,7 @@ final class DownloadOrchestrator {
                 || Http.isHost(host, "dw.uptodown.com")
                 || Http.isHost(host, "dw.uptodown.net")
                 || Http.isHost(host, "f-droid.org")
+                || Http.isHost(host, "apkcf.com")
                 || Http.isHost(host, "objects.githubusercontent.com")
                 || Http.isHost(host, "release-assets.githubusercontent.com")
                 || (Http.isHost(host, "github.com")
@@ -264,9 +346,57 @@ final class DownloadOrchestrator {
                             "Downloading from " + host + " (browser)"));
             //noinspection ResultOfMethodCallIgnored
             part.delete();
-            Files.move(browserFile.toPath(), part.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING);
+            moveWithRetry(browserFile, part);
         }
+        return validateStagedPart(part, id, host);
+    }
+
+    /** Validates a file already produced by the browser (for example APKCube). */
+    Staged stageLocalFile(File downloaded, String sourceName) throws IOException {
+        if (downloaded == null || !downloaded.isFile()) {
+            throw new IOException("Downloaded file is missing");
+        }
+        int id = candidateCounter.incrementAndGet();
+        File part = new File(stagingDir, "local-" + id + ".part");
+        moveWithRetry(downloaded, part);
+        return validateStagedPart(part, id, sourceName);
+    }
+
+    /**
+     * Chrome on Windows can keep the just-finished download file handle open
+     * for a moment; retry the move/copy instead of failing the request.
+     */
+    private static void moveWithRetry(File source, File target) throws IOException {
+        IOException last = null;
+        for (int attempt = 1; attempt <= 20; attempt++) {
+            try {
+                Files.move(source.toPath(), target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (IOException moveError) {
+                last = moveError;
+                try {
+                    Files.copy(source.toPath(), target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING);
+                    //noinspection ResultOfMethodCallIgnored
+                    source.delete();
+                    return;
+                } catch (IOException copyError) {
+                    last = copyError;
+                    try {
+                        Thread.sleep(250L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+        }
+        throw last == null ? new IOException("Could not move downloaded file") : last;
+    }
+
+    private Staged validateStagedPart(File part, int id, String host)
+            throws IOException {
         String type = ArchiveInspector.detect(part);
         if (!ArchiveInspector.isAllowedExtension(type)) {
             //noinspection ResultOfMethodCallIgnored
@@ -291,6 +421,11 @@ final class DownloadOrchestrator {
         return new Staged(typed, type, host);
     }
 
+    File newBrowserDownloadDir(String label) {
+        return new File(stagingDir, "browser-" + label + "-"
+                + candidateCounter.incrementAndGet());
+    }
+
     private static boolean isBrowserProtectedHost(String host) {
         return Http.isHost(host, "apkmirror.com")
                 || Http.isHost(host, "apkpure.com")
@@ -309,6 +444,9 @@ final class DownloadOrchestrator {
     File deliver(Staged staged) throws IOException {
         if (!request.outputDir.isDirectory() && !request.outputDir.mkdirs()) {
             throw new IOException("Could not create output folder " + request.outputDir);
+        }
+        if (settings.cacheEnabled && !staged.fromCache) {
+            CacheStore.store(staged.file, request, staged.sourceHost);
         }
         File target = new File(request.outputDir,
                 outputName(staged.archiveType));
@@ -340,7 +478,6 @@ final class DownloadOrchestrator {
         if (failures.isEmpty()) {
             return "No APK source could provide the requested build";
         }
-        // Prefer the most concrete failure (the last source tried).
         String last = failures.get(failures.size() - 1);
         return "Could not download " + request.packageName
                 + (request.versionName == null ? "" : " " + request.versionName)
@@ -351,6 +488,10 @@ final class DownloadOrchestrator {
         if (browser != null) {
             browser.close();
             browser = null;
+        }
+        if ("1".equals(System.getenv("MORPHE_HELPER_KEEP_WORK"))) {
+            HelperFiles.log("Keeping work folder " + stagingDir);
+            return;
         }
         deleteRecursively(stagingDir);
     }

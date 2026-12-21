@@ -14,6 +14,8 @@ Desktop's external download-helper protocol.
 > download-helper support (upstream PR
 > [#507](https://github.com/MorpheApp/morphe-desktop/pull/507)).
 
+![Morphe Download Helper Desktop settings window](docs/app-window.png)
+
 ## Relationship to the Android helper
 
 The desktop helper keeps the same contract and validation rules as the Android
@@ -27,7 +29,8 @@ app:
   uploads an app;
 - APK, XAPK, APKS, and APKM support when the request allows split archives;
 - the same source order ideas (Morphe link/resolver, APKMirror, APKPure,
-  Uptodown, F-Droid).
+  APKCube, Uptodown, F-Droid, GitHub releases), now configurable in the desktop
+  settings window.
 
 It is **not** a port of the Android app's UI or Android-only plumbing. Morphe
 Desktop starts a helper jar with a `request.json` file, writes progress/result
@@ -46,7 +49,8 @@ Gradle and uses OkHttp, org.json, and apk-parser.
 | APKPure direct endpoint + mobile version API | Supported |
 | Uptodown mobile API | Supported (API only, no Turnstile web fallback) |
 | APKMirror HTML resolver | Supported, with browser verification fallback |
-| APKCube / GitHub release search | Not yet |
+| APKCube catalogue | Experimental browser flow |
+| GitHub/GitLab/Gitea release assets | Supported (GitHub automatic search needs a version) |
 
 Cloudflare-protected page requests (notably APKMirror) use a visible Chrome,
 Edge, Chromium, or Brave window when plain HTTP gets a challenge. The helper
@@ -57,13 +61,33 @@ sources are tried first, so the browser only opens if they all fail. Set
 browser profile is kept under the helper's per-user data folder so clearance
 can persist between requests.
 
-Limitations in this first milestone:
+## Settings, cache, and downloads
+
+Running the jar with no arguments registers the helper and opens the settings
+window (dark desktop UI with source order, toggles, cache stats, and registration
+controls). Settings are stored in `settings.json` under the helper's per-user
+data folder:
+
+- **Source order** — enable/disable and reorder sources; checked sources are
+  tried from top to bottom.
+- **Multi-connection downloads** — large files (5 MB+) that support HTTP Range
+  are fetched over parallel connections (2–8, default 4), otherwise the helper
+  falls back to a single resumable stream.
+- **Browser verification** — controls whether Chrome/Edge may open for
+  Cloudflare challenges.
+- **Local cache** — validated APKs are cached by exact package/version/build/
+  ABI request and revalidated before reuse. Clear it from the settings window.
+
+Limitations in this milestone:
 
 - Sites that require an interactive Cloudflare/Turnstile check open a browser
   window; the user may need to complete the check there.
-- Single-stream downloads (no multi-connection downloader yet).
-- No settings UI or source-order editor yet; the source order is built in.
-- No local cache yet.
+- APKCube's final download step is a best-effort browser flow and may still
+  need a manual press-and-hold check or fail on layout changes.
+- GitHub automatic search requires a version and is subject to GitHub API rate
+  limits.
+- No auto-updater or installer yet; the SIGTERM cancel path exits cleanly via
+  Morphe stopping the helper process.
 
 ## Build
 
@@ -82,14 +106,14 @@ build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
 
 ## Register with Morphe Desktop
 
-Run the jar once with no arguments:
+Run the jar once with no arguments to register and open the settings window:
 
 ```bash
 java -jar build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
 ```
 
-It writes `be.alterra.morphehelper.desktop.json` to Morphe's per-user helper
-folder:
+Use `--register` if you want to register without opening the window (it writes
+`be.alterra.morphehelper.desktop.json` to Morphe's per-user helper folder):
 
 - Windows: `%APPDATA%\Morphe\download-helpers\`
 - macOS: `~/Library/Application Support/Morphe/download-helpers/`
@@ -124,8 +148,9 @@ host name of the source that supplied the file.
 ```
 
 The unit tests cover request parsing, registration/`--morphe-describe` JSON,
-APK/XAPK validation with a tiny fixture built by `aapt2`, and atomic
-progress/result writes.
+APK/XAPK validation with a tiny fixture built by `aapt2`, atomic
+progress/result writes, settings/cache round-trips, segmented HTTP Range
+downloads, GitHub asset selection, and APKCube page parsing.
 
 ## License
 

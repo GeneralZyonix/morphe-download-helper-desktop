@@ -18,7 +18,15 @@ public final class Main {
     static int run(String[] args) {
         try {
             if (args == null || args.length == 0) {
-                return register();
+                System.setProperty("awt.useSystemAAFontSettings", "on");
+                HelperSettings settings = HelperSettings.load();
+                try {
+                    Registration.registerRunningJar();
+                } catch (Exception error) {
+                    HelperFiles.log("Could not auto-register helper", error);
+                }
+                SettingsWindow.open(settings);
+                return 0;
             }
             switch (args[0]) {
                 case "--morphe-describe":
@@ -32,6 +40,18 @@ public final class Main {
                     return new RequestRunner().run(new File(args[1]));
                 case "--register":
                     return register();
+                case "--settings":
+                    SettingsWindow.open(HelperSettings.load());
+                    return 0;
+                case "--screenshot":
+                    if (args.length < 2) {
+                        HelperFiles.log("Missing screenshot output path");
+                        return 64;
+                    }
+                    System.setProperty("awt.useSystemAAFontSettings", "on");
+                    SettingsWindow.renderScreenshot(new File(args[1]),
+                            HelperSettings.load());
+                    return 0;
                 case "--version":
                     System.out.println(BuildInfo.version());
                     return 0;
@@ -70,7 +90,9 @@ public final class Main {
         System.out.println();
         System.out.println("Usage:");
         System.out.println("  java -jar MorpheDownloadHelperDesktop-vX.jar");
-        System.out.println("      Register this helper with Morphe Desktop.");
+        System.out.println("      Register this helper and open the settings window.");
+        System.out.println("  java -jar MorpheDownloadHelperDesktop-vX.jar --register");
+        System.out.println("      Register the helper without opening the window.");
         System.out.println("  java -jar MorpheDownloadHelperDesktop-vX.jar --morphe-describe");
         System.out.println("      Print the helper description for Morphe's Add helper dialog.");
         System.out.println("  java -jar MorpheDownloadHelperDesktop-vX.jar --morphe-request <request.json>");

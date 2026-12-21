@@ -29,8 +29,12 @@ final class RequestRunner {
                 + request.packageName + " " + request.versionOrAny()
                 + " fileType=" + request.fileType
                 + " split=" + request.allowSplitArchive);
+        HelperSettings settings = HelperSettings.load();
+        Http http = new Http();
+        http.configureDownloads(settings.multiConnectionDownloads,
+                settings.maxConnections);
         DownloadOrchestrator orchestrator = new DownloadOrchestrator(
-                request, output, requestDir, new Http());
+                request, output, requestDir, http, settings);
         try {
             DownloadOrchestrator.Staged staged = orchestrator.resolve();
             File delivered = orchestrator.deliver(staged);

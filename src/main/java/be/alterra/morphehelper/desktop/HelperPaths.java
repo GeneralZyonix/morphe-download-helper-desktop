@@ -9,6 +9,13 @@ final class HelperPaths {
     }
 
     static File dataDir() {
+        String override = System.getProperty("morphe.helper.dataDir");
+        if (override == null || override.trim().isEmpty()) {
+            override = System.getenv("MORPHE_HELPER_DATA_DIR");
+        }
+        if (override != null && !override.trim().isEmpty()) {
+            return new File(override.trim());
+        }
         String home = System.getProperty("user.home", "");
         String os = System.getProperty("os.name", "").toLowerCase();
         if (os.contains("win")) {

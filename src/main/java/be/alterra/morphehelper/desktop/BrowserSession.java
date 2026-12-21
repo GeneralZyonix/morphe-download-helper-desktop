@@ -356,19 +356,7 @@ final class BrowserSession {
     synchronized File download(String url, String referer, File downloadDir,
                                Http.ProgressListener listener) throws IOException {
         open();
-        if (!downloadDir.isDirectory() && !downloadDir.mkdirs()) {
-            throw new IOException("Could not create browser download folder " + downloadDir);
-        }
-        JSONObject behavior = new JSONObject();
-        behavior.put("behavior", "allow");
-        behavior.put("downloadPath", downloadDir.getAbsolutePath());
-        behavior.put("eventsEnabled", true);
-        try {
-            cdp.send("Browser.setDownloadBehavior", behavior);
-        } catch (IOException ignored) {
-            behavior.remove("eventsEnabled");
-            cdp.send("Page.setDownloadBehavior", behavior);
-        }
+        prepareDownloads(downloadDir);
         if (referer != null && !referer.isEmpty()) {
             JSONObject headers = new JSONObject();
             headers.put("Referer", referer);
@@ -403,6 +391,41 @@ final class BrowserSession {
                         new JSONObject().put("headers", new JSONObject()));
             } catch (Exception ignored) {
             }
+        }
+    }
+
+    /**
+     * Runs a page script that clicks a site's own download button and waits
+     * for the browser download that follows.
+     */
+    synchronized File triggerPageDownload(File downloadDir, String script,
+                                          Http.ProgressListener listener)
+            throws IOException {
+        open();
+        prepareDownloads(downloadDir);
+        DownloadState state = new DownloadState(listener);
+        cdp.eventHandler = event -> handleDownloadEvent(state, event);
+        try {
+            evaluateString(script);
+            return waitForBrowserDownload(state, downloadDir, "page download");
+        } finally {
+            cdp.eventHandler = null;
+        }
+    }
+
+    private void prepareDownloads(File downloadDir) throws IOException {
+        if (!downloadDir.isDirectory() && !downloadDir.mkdirs()) {
+            throw new IOException("Could not create browser download folder " + downloadDir);
+        }
+        JSONObject behavior = new JSONObject();
+        behavior.put("behavior", "allow");
+        behavior.put("downloadPath", downloadDir.getAbsolutePath());
+        behavior.put("eventsEnabled", true);
+        try {
+            cdp.send("Browser.setDownloadBehavior", behavior);
+        } catch (IOException ignored) {
+            behavior.remove("eventsEnabled");
+            cdp.send("Page.setDownloadBehavior", behavior);
         }
     }
 

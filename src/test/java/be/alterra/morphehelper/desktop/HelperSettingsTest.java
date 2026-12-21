@@ -1,0 +1,78 @@
+package be.alterra.morphehelper.desktop;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.io.File;
+import java.nio.file.Files;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class HelperSettingsTest {
+
+    private String oldDataDir;
+
+    @Before
+    public void setUp() throws Exception {
+        oldDataDir = System.getProperty("morphe.helper.dataDir");
+        File temp = Files.createTempDirectory("morphe-settings-").toFile();
+        temp.deleteOnExit();
+        System.setProperty("morphe.helper.dataDir", temp.getAbsolutePath());
+    }
+
+    @After
+    public void tearDown() {
+        if (oldDataDir == null) {
+            System.clearProperty("morphe.helper.dataDir");
+        } else {
+            System.setProperty("morphe.helper.dataDir", oldDataDir);
+        }
+    }
+
+    @Test
+    public void defaultsHaveAllSourcesInOrder() {
+        HelperSettings settings = HelperSettings.load();
+        assertEquals(HelperSettings.ALL_SOURCES, settings.sourceOrder);
+        assertEquals(HelperSettings.ALL_SOURCES, settings.enabledSources());
+        assertTrue(settings.multiConnectionDownloads);
+        assertEquals(4, settings.maxConnections);
+        assertTrue(settings.browserVerification);
+        assertTrue(settings.cacheEnabled);
+        assertEquals(30, settings.cacheMaxAgeDays);
+    }
+
+    @Test
+    public void savesDisabledSourcesAndCustomOrder() throws Exception {
+        HelperSettings settings = HelperSettings.load();
+        settings.setSourceEnabled(HelperSettings.SOURCE_FDROID, false);
+        settings.moveSource(HelperSettings.SOURCE_GITHUB, -1);
+        settings.moveSource(HelperSettings.SOURCE_GITHUB, -1);
+        settings.multiConnectionDownloads = false;
+        settings.maxConnections = 7;
+        settings.browserVerification = false;
+        settings.cacheMaxAgeDays = 7;
+        settings.save();
+
+        HelperSettings loaded = HelperSettings.load();
+        assertFalse(loaded.isSourceEnabled(HelperSettings.SOURCE_FDROID));
+        assertFalse(loaded.enabledSources().contains(HelperSettings.SOURCE_FDROID));
+        assertEquals(HelperSettings.SOURCE_GITHUB,
+                loaded.sourceOrder.get(loaded.sourceOrder.indexOf(HelperSettings.SOURCE_GITHUB)));
+        assertTrue(loaded.sourceOrder.indexOf(HelperSettings.SOURCE_GITHUB)
+                < HelperSettings.ALL_SOURCES.indexOf(HelperSettings.SOURCE_GITHUB));
+        assertFalse(loaded.multiConnectionDownloads);
+        assertEquals(7, loaded.maxConnections);
+        assertFalse(loaded.browserVerification);
+        assertEquals(7, loaded.cacheMaxAgeDays);
+    }
+
+    @Test
+    public void clampsConnections() {
+        assertEquals(2, HelperSettings.clampConnections(1));
+        assertEquals(8, HelperSettings.clampConnections(99));
+        assertEquals(5, HelperSettings.clampConnections(5));
+    }
+}

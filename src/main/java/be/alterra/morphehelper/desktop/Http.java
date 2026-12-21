@@ -14,12 +14,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Shared headless HTTP client for desktop helper metadata and downloads. */
 final class Http {
@@ -85,6 +91,10 @@ final class Http {
     private final OkHttpClient apiClient;
     private String userAgent = USER_AGENT;
     private BrowserSession browser;
+    private boolean multiConnectionDownloads = true;
+    private int maxConnections = 4;
+
+    private static final long SEGMENT_MIN_BYTES = 5L * 1024L * 1024L;
 
     Http() {
         cookieJar = new MemoryCookieJar();
@@ -124,6 +134,11 @@ final class Http {
                 && !browser.userAgent().trim().isEmpty()) {
             this.userAgent = browser.userAgent();
         }
+    }
+
+    void configureDownloads(boolean multiConnection, int connections) {
+        this.multiConnectionDownloads = multiConnection;
+        this.maxConnections = HelperSettings.clampConnections(connections);
     }
 
     String getText(String url, String referer) throws IOException {
@@ -243,12 +258,23 @@ final class Http {
         return null;
     }
 
-    /** Downloads into a .part file with resume support and progress callbacks. */
+    /** Downloads into a .part file with resume/progress and optional segments. */
     long download(File part, String url, String referer, ProgressListener listener)
             throws IOException {
         File parent = part.getAbsoluteFile().getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             throw new IOException("Could not create download folder " + parent);
+        }
+        if (multiConnectionDownloads && (!part.exists() || part.length() == 0)) {
+            try {
+                long segmented = downloadSegmented(part, url, referer, listener);
+                if (segmented >= 0) {
+                    return segmented;
+                }
+            } catch (IOException error) {
+                HelperFiles.log("Segmented download unavailable; using single stream",
+                        error);
+            }
         }
         IOException last = null;
         for (int attempt = 1; attempt <= 3; attempt++) {
@@ -331,6 +357,212 @@ final class Http {
             }
         }
         throw last == null ? new IOException("Download failed") : last;
+    }
+
+    /**
+     * Downloads a large file over several HTTP Range connections. Returns -1
+     * when the server/file is not suitable, so the caller falls back to the
+     * normal resumable single stream.
+     */
+    private long downloadSegmented(File part, String url, String referer,
+                                   ProgressListener listener) throws IOException {
+        Request.Builder probe = new Request.Builder()
+                .url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+                .header("Range", "bytes=0-0");
+        if (referer != null && !referer.isEmpty()) {
+            probe.header("Referer", referer);
+        }
+        long total;
+        try (Response response = downloadClient.newCall(probe.build()).execute()) {
+            int code = response.code();
+            if (code == 403 || code == 429) {
+                throw new StatusException(code, url);
+            }
+            if (code != 206) {
+                return -1L;
+            }
+            total = contentRangeTotal(response.header("Content-Range"));
+            if (total < SEGMENT_MIN_BYTES) {
+                return -1L;
+            }
+        }
+        int connections = Math.max(2, Math.min(maxConnections,
+                (int) Math.max(2L, total / (1024L * 1024L))));
+        connections = Math.min(connections, maxConnections);
+        long chunk = (total + connections - 1L) / connections;
+        List<File> segments = new ArrayList<>();
+        List<Future<?>> futures = new ArrayList<>();
+        List<long[]> ranges = new ArrayList<>();
+        for (int i = 0; i < connections; i++) {
+            long start = i * chunk;
+            if (start >= total) {
+                break;
+            }
+            long end = Math.min(total - 1L, start + chunk - 1L);
+            File seg = new File(part.getParentFile(), part.getName() + ".seg" + i);
+            if (seg.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                seg.delete();
+            }
+            segments.add(seg);
+            ranges.add(new long[]{start, end});
+        }
+        if (segments.size() < 2) {
+            return -1L;
+        }
+        HelperFiles.log("Segmented download: " + segments.size()
+                + " connections, " + total + " bytes");
+        AtomicLong done = new AtomicLong();
+        ExecutorService pool = Executors.newFixedThreadPool(segments.size());
+        boolean success = false;
+        try {
+            for (int i = 0; i < segments.size(); i++) {
+                final File seg = segments.get(i);
+                final long start = ranges.get(i)[0];
+                final long end = ranges.get(i)[1];
+                futures.add(pool.submit(() -> {
+                    downloadSegment(url, referer, seg, start, end, total, done, listener);
+                    return null;
+                }));
+            }
+            for (Future<?> future : futures) {
+                try {
+                    future.get();
+                } catch (Exception error) {
+                    for (Future<?> other : futures) {
+                        other.cancel(true);
+                    }
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    throw new IOException("Segmented download failed: "
+                            + cause.getMessage(), cause);
+                }
+            }
+            success = true;
+        } finally {
+            pool.shutdownNow();
+            if (!success) {
+                for (File seg : segments) {
+                    //noinspection ResultOfMethodCallIgnored
+                    seg.delete();
+                }
+            }
+        }
+        try (OutputStream output = new FileOutputStream(part, false)) {
+            for (File seg : segments) {
+                Files.copy(seg.toPath(), output);
+            }
+        } finally {
+            for (File seg : segments) {
+                //noinspection ResultOfMethodCallIgnored
+                seg.delete();
+            }
+        }
+        long length = part.length();
+        if (length != total) {
+            //noinspection ResultOfMethodCallIgnored
+            part.delete();
+            throw new IOException("Segmented download size mismatch");
+        }
+        if (listener != null) {
+            listener.onProgress(total, total);
+        }
+        HelperFiles.log("Segmented download complete: " + length + " bytes");
+        return length;
+    }
+
+    private void downloadSegment(String url, String referer, File seg,
+                                 long start, long end, long total,
+                                 AtomicLong done, ProgressListener listener)
+            throws IOException {
+        long expected = end - start + 1L;
+        IOException last = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                Request.Builder builder = new Request.Builder()
+                        .url(url)
+                        .header("User-Agent", userAgent)
+                        .header("Accept", "*/*")
+                        .header("Accept-Encoding", "identity")
+                        .header("Range", "bytes=" + start + "-" + end);
+                if (referer != null && !referer.isEmpty()) {
+                    builder.header("Referer", referer);
+                }
+                try (Response response = downloadClient.newCall(builder.build()).execute()) {
+                    if (response.code() != 206) {
+                        throw new StatusException(response.code(), url);
+                    }
+                    String contentRange = response.header("Content-Range", "");
+                    if (contentRange == null
+                            || !contentRange.toLowerCase(Locale.US)
+                            .startsWith("bytes " + start + "-" + end + "/")) {
+                        throw new IOException("Unexpected Content-Range: " + contentRange);
+                    }
+                    ResponseBody body = response.body();
+                    if (body == null) {
+                        throw new IOException("Empty segment response");
+                    }
+                    long written = 0;
+                    try (InputStream input = body.byteStream();
+                         OutputStream output = new FileOutputStream(seg, false)) {
+                        byte[] buffer = new byte[64 * 1024];
+                        int read;
+                        while ((read = input.read(buffer)) != -1) {
+                            output.write(buffer, 0, read);
+                            written += read;
+                            if (written > expected) {
+                                throw new IOException("Segment exceeded its range");
+                            }
+                            long current = done.addAndGet(read);
+                            if (listener != null) {
+                                listener.onProgress(current, total);
+                            }
+                        }
+                    }
+                    if (written != expected) {
+                        throw new IOException("Segment length mismatch");
+                    }
+                    return;
+                }
+            } catch (IOException error) {
+                last = error;
+                //noinspection ResultOfMethodCallIgnored
+                seg.delete();
+                if (error.getMessage() != null
+                        && error.getMessage().contains("HTTP 403")) {
+                    throw error;
+                }
+                if (attempt < 3) {
+                    sleepQuietly(500L * attempt);
+                }
+            }
+        }
+        throw last == null ? new IOException("Segment failed") : last;
+    }
+
+    private static long contentRangeTotal(String contentRange) {
+        if (contentRange == null) {
+            return -1L;
+        }
+        int slash = contentRange.lastIndexOf('/');
+        if (slash < 0 || slash + 1 >= contentRange.length()) {
+            return -1L;
+        }
+        try {
+            return Long.parseLong(contentRange.substring(slash + 1).trim());
+        } catch (NumberFormatException ignored) {
+            return -1L;
+        }
+    }
+
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     static String hostOf(String url) {
