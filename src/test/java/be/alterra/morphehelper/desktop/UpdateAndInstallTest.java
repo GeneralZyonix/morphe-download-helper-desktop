@@ -92,7 +92,9 @@ public class UpdateAndInstallTest {
         assertTrue(batText.contains("MorpheDownloadHelperDesktop*.jar"));
         String shText = new String(Files.readAllBytes(shell.toPath()), StandardCharsets.UTF_8);
         assertTrue(shText.startsWith("#!/bin/sh"));
-        assertTrue(shText.contains("exec java -jar \"$JAR\" \"$@\""));
+        assertTrue(shText.contains("exec java -Dawt.useSystemAAFontSettings=lcd"
+                + " -Dswing.aatext=true -Dsun.java2d.uiScale.enabled=true"
+                + " -jar \"$JAR\" \"$@\""));
 
         File registration = new File(workDir, "helpers/be.alterra.morphehelper.desktop.json");
         assertTrue(registration.isFile());

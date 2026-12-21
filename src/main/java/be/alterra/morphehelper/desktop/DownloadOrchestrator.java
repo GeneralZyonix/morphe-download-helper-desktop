@@ -527,6 +527,11 @@ final class DownloadOrchestrator {
 
     /** Downloads, detects the archive type, and validates one candidate. */
     Staged stageFromUrl(String url, String referer, String sourceName) throws IOException {
+        return stageFromUrl(url, referer, sourceName, true);
+    }
+
+    Staged stageFromUrl(String url, String referer, String sourceName,
+                        boolean allowBrowserDownload) throws IOException {
         synchronized (downloadedUrls) {
             if (downloadedUrls.contains(url)) {
                 throw new IOException("This download link was already downloaded and rejected");
@@ -545,7 +550,7 @@ final class DownloadOrchestrator {
                     output.progress(done, total > 0 ? total : null,
                             "Downloading from " + host));
         } catch (IOException downloadError) {
-            if (browser == null || !browser.isOpen()
+            if (!allowBrowserDownload || browser == null || !browser.isOpen()
                     || !isBrowserProtectedHost(Http.hostOf(url))) {
                 throw downloadError;
             }

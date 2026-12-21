@@ -50,6 +50,7 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionListener;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -87,6 +88,7 @@ final class SettingsWindow {
     private final List<PendingSave> pendingSaves = new ArrayList<>();
     private NavTab registerButton;
     private Image appIcon;
+    private Image headerIcon;
     private boolean registered;
     private String selectedTab = "home";
 
@@ -103,7 +105,11 @@ final class SettingsWindow {
         this.frame = frame;
         this.selectedTab = validTab(initialTab) ? initialTab : "home";
         this.registered = Registration.registrationFile().isFile();
-        this.appIcon = loadImage();
+        this.appIcon = loadImage("/icon.png");
+        this.headerIcon = loadImage("/header-icon.png");
+        if (this.headerIcon == null) {
+            this.headerIcon = this.appIcon;
+        }
         this.cacheStats = new JLabel();
         this.cacheAgeValue = new JLabel();
         this.cacheSizeValue = new JLabel();
@@ -187,14 +193,7 @@ final class SettingsWindow {
         BufferedImage image = new BufferedImage(width, height,
                 BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
-        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                RenderingHints.VALUE_ANTIALIAS_ON);
-        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        graphics.setRenderingHint(RenderingHints.KEY_RENDERING,
-                RenderingHints.VALUE_RENDER_QUALITY);
-        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        configureGraphics(graphics);
         window.root.paint(graphics);
         graphics.dispose();
         File parent = target.getAbsoluteFile().getParentFile();
@@ -228,6 +227,7 @@ final class SettingsWindow {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setPaint(new GradientPaint(0, 0, palette.headerTop,
@@ -252,6 +252,7 @@ final class SettingsWindow {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setRenderingHint(RenderingHints.KEY_RENDERING,
@@ -259,8 +260,9 @@ final class SettingsWindow {
                 g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                         RenderingHints.VALUE_INTERPOLATION_BICUBIC);
                 int size = Math.min(getWidth(), getHeight());
-                if (appIcon != null) {
-                    g2.drawImage(appIcon, 0, 0, size, size, null);
+                Image logo = headerIcon != null ? headerIcon : appIcon;
+                if (logo != null) {
+                    g2.drawImage(logo, 0, 0, size, size, null);
                 } else {
                     g2.setColor(palette.primaryStart);
                     g2.fillRoundRect(0, 0, size, size, 24, 24);
@@ -2162,13 +2164,30 @@ final class SettingsWindow {
         return String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0);
     }
 
-    private static Font font(int style, float size) {
-        return new Font("Segoe UI", style, Math.round(size));
+    private static void configureGraphics(Graphics2D g2) {
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
+        g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,
+                RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_RENDERING,
+                RenderingHints.VALUE_RENDER_QUALITY);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL,
+                RenderingHints.VALUE_STROKE_PURE);
+        g2.setRenderingHint(RenderingHints.KEY_ALPHA_INTERPOLATION,
+                RenderingHints.VALUE_ALPHA_INTERPOLATION_QUALITY);
     }
 
-    private static Image loadImage() {
+    private static Font font(int style, float size) {
+        return new Font("Segoe UI", style, 12).deriveFont(style, size);
+    }
+
+    private static Image loadImage(String resourcePath) {
         try {
-            URL url = SettingsWindow.class.getResource("/icon.png");
+            URL url = SettingsWindow.class.getResource(resourcePath);
             if (url == null) {
                 return null;
             }
@@ -2243,10 +2262,11 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
             Color fill;
             Color foreground;
             if (primary) {
@@ -2270,10 +2290,16 @@ final class SettingsWindow {
                 foreground = palette.text;
             }
             g2.setColor(fill);
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 17, 17);
+            float tabW = getWidth();
+            float tabH = getHeight();
+            float tabArc = Math.min(tabH, 34f);
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, tabW, tabH, tabArc, tabArc));
             if (!primary && !active) {
                 g2.setColor(palette.border);
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 17, 17);
+                g2.setStroke(new BasicStroke(1f));
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f,
+                        Math.max(0f, tabW - 1f), Math.max(0f, tabH - 1f),
+                        tabArc, tabArc));
             }
             g2.setColor(foreground);
             g2.setFont(getFont());
@@ -2306,10 +2332,11 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
             Color bg = palette.row;
             if (isEnabled() && getModel().isRollover()) {
                 bg = ThemePalette.mix(palette.row, palette.primaryStart, 0.14);
@@ -2320,9 +2347,13 @@ final class SettingsWindow {
                 bg = ThemePalette.mix(palette.row, palette.cardTop, 0.35);
             }
             g2.setColor(bg);
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, getWidth(), getHeight(),
+                    14f, 14f));
             g2.setColor(isEnabled() ? palette.border : palette.secondaryBorder);
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+            g2.setStroke(new BasicStroke(1f));
+            g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f,
+                    Math.max(0f, getWidth() - 1f), Math.max(0f, getHeight() - 1f),
+                    14f, 14f));
             int pad = 16;
             g2.setColor(isEnabled() ? palette.text : palette.disabledText);
             g2.setFont(getFont());
@@ -2423,8 +2454,9 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
             g2.setFont(getFont());
             g2.setColor(getForeground());
             FontMetrics metrics = g2.getFontMetrics();
@@ -2546,6 +2578,7 @@ final class SettingsWindow {
         @Override
         protected void paintTrack(Graphics g, JComponent c, java.awt.Rectangle bounds) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setColor(ThemePalette.mix(palette.bgTop, palette.secondary, 0.25));
             g2.fillRoundRect(bounds.x + 2, bounds.y, Math.max(1, bounds.width - 4),
                     bounds.height, 8, 8);
@@ -2558,6 +2591,7 @@ final class SettingsWindow {
                 return;
             }
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(palette.secondaryBorder);
@@ -2588,6 +2622,7 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             if (fillTop.equals(fillBottom)) {
@@ -2596,10 +2631,14 @@ final class SettingsWindow {
                 g2.setPaint(new GradientPaint(0, 0, fillTop,
                         0, Math.max(1, getHeight()), fillBottom));
             }
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, getWidth(), getHeight(),
+                    radius, radius));
             if (border) {
                 g2.setColor(borderColor);
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
+                g2.setStroke(new BasicStroke(1f));
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f,
+                        Math.max(0f, getWidth() - 1f),
+                        Math.max(0f, getHeight() - 1f), radius, radius));
             }
             g2.dispose();
             super.paintComponent(g);
@@ -2633,6 +2672,7 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             Color paint = fill;
@@ -2644,11 +2684,16 @@ final class SettingsWindow {
                 paint = ThemePalette.mix(fill, Color.WHITE, 0.10);
             }
             g2.setColor(paint);
-            int height = getHeight() - 1;
-            g2.fillRoundRect(0, 0, getWidth() - 1, height, radius, radius);
+            float buttonW = getWidth();
+            float buttonH = getHeight();
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, buttonW, buttonH,
+                    radius, radius));
             if (!isEnabled()) {
                 g2.setColor(ThemePalette.mix(fill, palette.cardTop, 0.4));
-                g2.drawRoundRect(0, 0, getWidth() - 1, height, radius, radius);
+                g2.setStroke(new BasicStroke(1f));
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f,
+                        Math.max(0f, buttonW - 1f), Math.max(0f, buttonH - 1f),
+                        radius, radius));
             }
             g2.dispose();
             setForeground(isEnabled() ? foreground : palette.disabledText);
@@ -2678,11 +2723,13 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(isEnabled() ? palette.secondary
                     : ThemePalette.mix(palette.secondary, palette.cardTop, 0.55));
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, getWidth(), getHeight(),
+                    9f, 9f));
             g2.dispose();
             super.paintComponent(g);
         }
@@ -2716,11 +2763,13 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(isEnabled() ? palette.secondary
                     : ThemePalette.mix(palette.secondary, palette.cardTop, 0.55));
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, getWidth(), getHeight(),
+                    9f, 9f));
             g2.setColor(isEnabled() ? palette.text : palette.disabledText);
             int cx = getWidth() / 2;
             int cy = getHeight() / 2;
@@ -2757,6 +2806,7 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             boolean on = isSelected();
@@ -2768,13 +2818,13 @@ final class SettingsWindow {
                 track = ThemePalette.mix(track, palette.cardTop, 0.48);
             }
             g2.setColor(track);
-            g2.fillRoundRect(0, 1, 46, 21, 21, 21);
-            int knobX = on ? 46 - 20 : 4;
+            g2.fill(new RoundRectangle2D.Float(0f, 1f, 46f, 22f, 22f, 22f));
+            float knobX = on ? 46f - 20f : 4f;
             g2.setColor(isEnabled() ? (on
                     ? ThemePalette.contrastText(palette.primaryStart)
                     : ThemePalette.mix(palette.muted, palette.cardTop, 0.2))
                     : ThemePalette.mix(palette.muted, palette.cardTop, 0.55));
-            g2.fillOval(knobX, 4, 15, 15);
+            g2.fill(new java.awt.geom.Ellipse2D.Float(knobX, 4f, 15f, 15f));
             g2.dispose();
         }
     }
@@ -2800,13 +2850,14 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             boolean on = isSelected();
             if (on) {
                 g2.setColor(isEnabled() ? palette.primaryStart
                         : ThemePalette.mix(palette.primaryStart, palette.cardTop, 0.55));
-                g2.fillRoundRect(0, 2, 18, 18, 5, 5);
+                g2.fill(new RoundRectangle2D.Float(0.5f, 2f, 18f, 18f, 5f, 5f));
                 g2.setColor(isEnabled()
                         ? ThemePalette.contrastText(palette.primaryStart)
                         : palette.disabledText);
@@ -2817,7 +2868,7 @@ final class SettingsWindow {
             } else {
                 g2.setColor(isEnabled() ? palette.secondaryBorder : palette.disabledText);
                 g2.setStroke(new BasicStroke(1.4f));
-                g2.drawRoundRect(0, 2, 17, 17, 5, 5);
+                g2.draw(new RoundRectangle2D.Float(0.5f, 1.5f, 18f, 18f, 5.5f, 5.5f));
             }
             g2.dispose();
         }
@@ -2843,10 +2894,11 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
             boolean on = selected;
             Color bg = on ? palette.primaryStart
                     : ThemePalette.mix(palette.secondary, palette.cardTop, 0.15);
@@ -2858,10 +2910,15 @@ final class SettingsWindow {
                 bg = ThemePalette.mix(bg, palette.primaryStart, 0.14);
             }
             g2.setColor(bg);
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+            float chipW = getWidth();
+            float chipH = getHeight();
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, chipW, chipH, 12f, 12f));
             if (!on && isEnabled()) {
                 g2.setColor(palette.secondaryBorder);
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                g2.setStroke(new BasicStroke(1f));
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f,
+                        Math.max(0f, chipW - 1f), Math.max(0f, chipH - 1f),
+                        12f, 12f));
             }
             g2.setColor(fg);
             g2.setFont(getFont());
@@ -2899,10 +2956,11 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
             Color bg = selected
                     ? ThemePalette.mix(palette.secondary, palette.primaryStart, 0.25)
                     : ThemePalette.mix(palette.secondary, palette.cardTop, 0.25);
@@ -2912,17 +2970,21 @@ final class SettingsWindow {
                 bg = ThemePalette.mix(bg, palette.primaryStart, 0.16);
             }
             g2.setColor(bg);
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+            float accentW = getWidth();
+            float accentH = getHeight();
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, accentW, accentH, 9f, 9f));
             g2.setColor(selected && isEnabled() ? palette.primaryStart
                     : palette.secondaryBorder);
             g2.setStroke(new BasicStroke(selected ? 1.5f : 1f));
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+            g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f,
+                    Math.max(0f, accentW - 1f), Math.max(0f, accentH - 1f),
+                    9f, 9f));
             int dot = 10;
             int dotX = 6;
             int dotY = (getHeight() - dot) / 2;
             g2.setPaint(new GradientPaint(dotX, dotY, start,
                     dotX + dot, dotY + dot, end));
-            g2.fillOval(dotX, dotY, dot, dot);
+            g2.fill(new java.awt.geom.Ellipse2D.Float(dotX, dotY, dot, dot));
             g2.setColor(isEnabled() ? palette.text : palette.disabledText);
             g2.setFont(getFont());
             g2.drawString(getText(), dotX + dot + 5, dotY + dot - 1);
@@ -2961,16 +3023,18 @@ final class SettingsWindow {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
+                configureGraphics(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
             g2.setColor(fill);
-            g2.fillRoundRect(0, 0, getWidth(), getHeight() - 1, 15, 15);
+            g2.fill(new RoundRectangle2D.Float(0f, 0f, getWidth(), getHeight(),
+                    getHeight(), getHeight()));
             int x = 14;
             if (dot) {
                 g2.setColor(foreground);
-                g2.fillOval(12, 11, 7, 7);
+                g2.fill(new java.awt.geom.Ellipse2D.Float(12f, 11f, 7f, 7f));
                 x = 26;
             }
             g2.setColor(foreground);

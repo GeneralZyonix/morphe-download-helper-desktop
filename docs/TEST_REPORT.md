@@ -70,10 +70,16 @@ Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
 - Rebuilt `SettingsWindow` as a modern top-header + top tab bar window
   (**Home / Sources / Downloads / Settings**) with readable high-contrast
   active tabs and a 64px header logo.
-- Replaced the white-corner opaque icon with a transparent 512×512
-  `icon.png` and regenerated a transparent multi-frame `icon.ico`
-  (16/20/24/32/40/48/64/128/256) for the window, taskbar, shortcuts, and docs.
-  `IconAssetTest` asserts transparent corners and multiple ICO frames.
+- Redrew the app artwork as clean high-resolution vector-style geometry with
+  transparent corners: `icon.png` (512×512), `header-icon.png` (128×128), and
+  multi-frame `icon.ico` (16/20/24/32/40/48/64/128/256), removing the noisy
+  dashed/text details that broke down at header size.
+- Added crisp rendering hints (LCD subpixel text AA, fractional metrics, pure
+  stroke control, bicubic scaling), switched card/tab/chip borders to smooth
+  half-pixel-aligned `RoundRectangle2D` shapes, and added matching JVM
+  rendering flags to the Windows/macOS/Linux launchers and desktop shortcut
+  arguments. `IconAssetTest` asserts transparent corners and multiple ICO
+  frames.
 - Fixed right-side clipping by replacing fixed-width HTML labels/descriptions
   and fixing BoxLayout alignment; all settings cards, appearance chips, custom
   colour apply row, and installation buttons fit at 1100×760 and at the 940px
@@ -121,8 +127,8 @@ Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
   placeholders (including the new tab/home/settings/install-location keys).
 - Rendered screenshots verified English and Dutch layouts; wrapped labels avoid
   clipping in both languages.
-- Version bumped to `0.2.0`; `CHANGELOG.md` prepared for the first release.
-  No tag or GitHub release has been published.
+- Version bumped to `0.2.0` and tagged for the first public release on
+2026-12-21.
 
 ## Real Morphe Desktop PR #507 retest
 
@@ -137,9 +143,17 @@ Changes verified live on `com.simplemobiletools.calculator` (Simple Calculator):
   - Log: browser closed, helper exited 0, `Delivered .../com.reddit.frontpage-2026.40.0.xapk`.
   - Morphe UI: "Downloaded by Morphe Download Helper Desktop · d.apkpure.com",
     parsed `v2026.40.0 build 2640090 minSdk=29`, and enabled **Patchen**.
+- Latest-jar smoke retest after the UI/APKCube/APKPure fallback fixes:
+  launched Morphe Desktop with a fresh helper data folder, searched Reddit,
+  clicked **Get with Morphe Download Helper Desktop**, and completed in 22.0 s.
+  Delivered `com.reddit.frontpage-2026.40.0.xapk` (142,168,062 B, versionCode
+  2640090, minSdk 29, source `d.apkpure.com`); Morphe UI showed "Downloaded by
+  Morphe Download Helper Desktop · d.apkpure.com" and enabled **Patch**.
+  The APKPure browser-page fallback was used after a direct challenge and no
+  longer stalls in browser navigation.
 - During the first attempt, APKCube Turnstile waited indefinitely; the helper
-  was then updated to cap the Turnstile wait at 20 seconds and throw cleanly so
-  source fallback continues. The retest above used that fix and fully completed.
+  was then updated to cap the Turnstile wait and throw cleanly so source
+  fallback continues. The retest above used that fix and fully completed.
 - Cancel test: clicking Morphe's **Annuleren** during the first APKCube browser
   attempt terminated the helper/browser and returned the UI to the apps screen
   with no delivered file.

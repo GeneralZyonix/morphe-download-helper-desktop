@@ -51,8 +51,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          name: Morphe Download Helper Desktop ${{ github.ref_name }}
+          body_path: docs/RELEASE_NOTES.md
           files: |
             dist/MorpheDownloadHelperDesktop-v*.jar
             MorpheDownloadHelperDesktop-v*-package.zip
             SHA256SUMS.txt
-          generate_release_notes: true

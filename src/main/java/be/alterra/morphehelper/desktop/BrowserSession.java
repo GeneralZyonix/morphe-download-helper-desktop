@@ -1087,13 +1087,21 @@ final class BrowserSession {
 
     private File waitForBrowserDownload(DownloadState state, File downloadDir,
                                         String url) throws IOException {
-        return waitForBrowserDownload(state, downloadDir, url, 120_000L);
+        return waitForBrowserDownload(state, downloadDir, url, 120_000L, 20_000L);
     }
 
     private File waitForBrowserDownload(DownloadState state, File downloadDir,
                                         String url, long stallTimeoutMs) throws IOException {
-        long deadline = System.currentTimeMillis() + 10 * 60_000L;
-        long lastProgressAt = System.currentTimeMillis();
+        return waitForBrowserDownload(state, downloadDir, url, stallTimeoutMs,
+                stallTimeoutMs);
+    }
+
+    private File waitForBrowserDownload(DownloadState state, File downloadDir,
+                                        String url, long stallTimeoutMs,
+                                        long startTimeoutMs) throws IOException {
+        long startedAt = System.currentTimeMillis();
+        long deadline = startedAt + 10 * 60_000L;
+        long lastProgressAt = startedAt;
         long lastBytes = -1;
         while (System.currentTimeMillis() < deadline) {
             if ("canceled".equals(state.state)) {
@@ -1118,6 +1126,9 @@ final class BrowserSession {
                 if (state.listener != null && !state.started) {
                     state.listener.onProgress(nowBytes, -1L);
                 }
+            } else if (!state.started && !state.completed
+                    && System.currentTimeMillis() - startedAt > startTimeoutMs) {
+                throw new IOException("Browser download did not start");
             } else if (System.currentTimeMillis() - lastProgressAt > stallTimeoutMs) {
                 throw new IOException("Browser download made no progress");
             }

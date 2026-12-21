@@ -1,10 +1,9 @@
 # Changelog
 
 All notable changes to **Morphe Download Helper Desktop** are documented here.
-Version `0.2.0` is prepared as the first public release; no tag or release has
-been published yet.
+Version `0.2.0` is the first public release.
 
-## [0.2.0] - Unreleased (prepared first release)
+## [0.2.0] - 2026-12-21
 
 ### Added
 
@@ -16,9 +15,12 @@ been published yet.
   assets, with per-source enable/reorder controls, source health stats, and
   exact source-order execution.
 - **Modern tabbed settings window** with **Home**, **Sources**, **Downloads**,
-  and **Settings** pages, readable active tabs, high-DPI fonts, a 64px
-  transparent high-resolution logo, and responsive wrapped text that no longer
-  clips on the right.
+  and **Settings** pages, readable active tabs, high-DPI fonts, a clean
+  vector-style transparent logo in PNG/ICO/header sizes, and responsive wrapped
+  text that no longer clips on the right.
+- **Crisp rendering improvements**: LCD subpixel font antialiasing, fractional
+  font metrics, pure stroke control, half-pixel inset card/tab/chip borders, and
+  launcher JVM rendering flags for sharper text and smoother rounded corners.
 - **Unified Settings tab** merging the old General and Extra settings into one
   auto-saving page: appearance/themes, language, VirusTotal, manual links,
   GitHub token/pinned repos, and installation folder.
@@ -101,6 +103,10 @@ been published yet.
   mismatches).
 - **Source fallback without browser candidates** no longer launches Chrome or
   reports a misleading browser verification error.
+- **APKPure direct endpoint challenges** no longer stall for 120 seconds in a
+  browser navigation to an HTML page; the direct endpoint fails fast and uses
+  APKPure's page/browser fallback, and browser downloads now fail fast when a
+  download never starts.
 - Prevented re-downloading the same rejected APK link.
 - Filtered APKPure direct and click-fallback links by package name.
 - Skipped futile Uptodown browser retries after validation failures.

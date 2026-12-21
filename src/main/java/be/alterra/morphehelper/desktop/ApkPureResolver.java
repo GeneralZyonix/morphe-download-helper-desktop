@@ -362,7 +362,10 @@ final class ApkPureResolver {
                 ? "https://d.apkpure.com/b/XAPK/"
                 : "https://d.apkpure.com/b/APK/";
         String url = base + request.packageName + versionQuery();
-        return orchestrator.stageFromUrl(url, null, "APKPure");
+        // Direct endpoint redirects to an HTML challenge page when blocked;
+        // let the resolver's page/browser fallback handle it instead of
+        // navigating the shared browser session to that HTML page.
+        return orchestrator.stageFromUrl(url, null, "APKPure", false);
     }
 
     private String versionQuery() {

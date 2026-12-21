@@ -164,7 +164,9 @@ final class AppInstaller {
                 + "    pause\r\n"
                 + "    exit /b 1\r\n"
                 + ")\r\n"
-                + "start \"\" \"%JAVA_EXE%\" -jar \"%JAR%\" %*\r\n"
+                + "start \"\" \"%JAVA_EXE%\" -Dawt.useSystemAAFontSettings=lcd"
+                + " -Dswing.aatext=true -Dsun.java2d.uiScale.enabled=true"
+                + " -jar \"%JAR%\" %*\r\n"
                 + "exit /b 0\r\n";
     }
 
@@ -185,7 +187,9 @@ final class AppInstaller {
                 + pausePrompt
                 + "    exit 1\n"
                 + "fi\n"
-                + "exec java -jar \"$JAR\" \"$@\"\n";
+                + "exec java -Dawt.useSystemAAFontSettings=lcd"
+                + " -Dswing.aatext=true -Dsun.java2d.uiScale.enabled=true"
+                + " -jar \"$JAR\" \"$@\"\n";
     }
 
     private static void makeExecutable(File file) {

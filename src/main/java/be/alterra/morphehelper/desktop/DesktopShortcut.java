@@ -85,7 +85,9 @@ final class DesktopShortcut {
             arguments = "";
         } else {
             targetPath = target;
-            arguments = "-jar \"" + jar.getAbsolutePath() + "\"";
+            arguments = "-Dawt.useSystemAAFontSettings=lcd -Dswing.aatext=true"
+                    + " -Dsun.java2d.uiScale.enabled=true -jar \""
+                    + jar.getAbsolutePath() + "\"";
         }
         String script = "$ErrorActionPreference='Stop';"
                 + "$ws=New-Object -ComObject WScript.Shell;"
