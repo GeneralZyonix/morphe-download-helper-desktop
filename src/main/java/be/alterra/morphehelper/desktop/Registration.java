@@ -31,6 +31,10 @@ final class Registration {
 
     /** Platform-specific helpers folder, matching Morphe Desktop. */
     static File helpersDirectory() {
+        String override = System.getProperty("morphe.helper.helpersDir");
+        if (override != null && !override.trim().isEmpty()) {
+            return new File(override.trim());
+        }
         String home = System.getProperty("user.home", "");
         String os = System.getProperty("os.name", "").toLowerCase();
         if (os.contains("win")) {
@@ -55,11 +59,16 @@ final class Registration {
     }
 
     static JSONObject buildJson(File jar, boolean includeLaunch) {
+        return buildJson(jar, includeLaunch, BuildInfo.version());
+    }
+
+    static JSONObject buildJson(File jar, boolean includeLaunch, String version) {
         JSONObject root = new JSONObject();
         root.put("protocolVersion", PROTOCOL_VERSION);
         root.put("id", ID);
         root.put("name", NAME);
-        root.put("version", BuildInfo.version());
+        root.put("version", version == null || version.trim().isEmpty()
+                ? BuildInfo.version() : version.trim());
         root.put("author", AUTHOR);
         root.put("website", WEBSITE);
         if (includeLaunch && jar != null) {
@@ -106,10 +115,18 @@ final class Registration {
                     "Cannot locate the running jar. Run the packaged "
                             + "MorpheDownloadHelperDesktop jar file.");
         }
-        JSONObject json = buildJson(jar, true);
+        return writeRegistration(jar, BuildInfo.version());
+    }
+
+    /** Writes a registration pointing at the supplied installed jar. */
+    static File writeRegistration(File jar, String version) throws IOException {
+        if (jar == null || !jar.isFile()) {
+            throw new IOException("Cannot register a missing helper jar");
+        }
+        JSONObject json = buildJson(jar, true, version);
         File target = registrationFile();
         HelperFiles.writeStringAtomic(target, json.toString(2));
-        HelperFiles.log("Registered " + NAME + " v" + BuildInfo.version()
+        HelperFiles.log("Registered " + NAME + " v" + json.optString("version")
                 + " with Morphe Desktop");
         HelperFiles.log("Registration file: " + target.getAbsolutePath());
         return target;

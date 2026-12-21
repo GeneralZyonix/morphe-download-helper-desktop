@@ -601,6 +601,291 @@ final class SettingsWindow {
         dialog.setVisible(true);
     }
 
+    private void showInstallerDialog() {
+        JDialog dialog = new JDialog(frame, "Install app", true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setResizable(false);
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(palette.bgTop);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
+                palette.border, 16, true);
+        card.setLayout(new BorderLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        JPanel body = new JPanel();
+        body.setOpaque(false);
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        JLabel title = new JLabel("Install app");
+        title.setForeground(palette.text);
+        title.setFont(font(Font.BOLD, 17));
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel explain = new JLabel("<html><body style='width: 440px'>"
+                + "Installs this helper into a per-user application folder with "
+                + "platform launchers and points the Morphe registration at the "
+                + "installed copy. Updates are installed side by side and picked up "
+                + "by the launchers on the next launch.</body></html>");
+        explain.setForeground(palette.muted);
+        explain.setFont(font(Font.PLAIN, 11));
+        explain.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel pathLabel = new JLabel("<html><body style='width: 440px'><b>Install folder:</b> "
+                + escapeHtml(AppInstaller.installDir().getAbsolutePath()) + "</body></html>");
+        pathLabel.setForeground(palette.accentText);
+        pathLabel.setFont(font(Font.PLAIN, 11));
+        pathLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(title);
+        body.add(Box.createVerticalStrut(8));
+        body.add(explain);
+        body.add(Box.createVerticalStrut(6));
+        body.add(pathLabel);
+        body.add(Box.createVerticalStrut(10));
+
+        final ToggleSwitch[] shortcutToggle = new ToggleSwitch[1];
+        JPanel shortcutRow = new JPanel(new BorderLayout(10, 0));
+        shortcutRow.setOpaque(false);
+        shortcutRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel shortcutText = new JPanel();
+        shortcutText.setOpaque(false);
+        shortcutText.setLayout(new BoxLayout(shortcutText, BoxLayout.Y_AXIS));
+        JLabel shortcutTitle = new JLabel("Create desktop shortcut");
+        shortcutTitle.setForeground(palette.text);
+        shortcutTitle.setFont(font(Font.BOLD, 12));
+        JLabel shortcutDesc = new JLabel("Shortcut points at the installed launcher and follows updates.");
+        shortcutDesc.setForeground(palette.muted);
+        shortcutDesc.setFont(font(Font.PLAIN, 10.5f));
+        shortcutText.add(shortcutTitle);
+        shortcutText.add(Box.createVerticalStrut(1));
+        shortcutText.add(shortcutDesc);
+        shortcutRow.add(shortcutText, BorderLayout.CENTER);
+        shortcutToggle[0] = new ToggleSwitch(true, palette);
+        shortcutRow.add(shortcutToggle[0], BorderLayout.EAST);
+        fixRowHeight(shortcutRow, 40);
+        body.add(shortcutRow);
+        body.add(Box.createVerticalStrut(6));
+
+        JLabel status = new JLabel(" ");
+        status.setForeground(palette.muted);
+        status.setFont(font(Font.PLAIN, 11));
+        status.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(status);
+        card.add(body, BorderLayout.CENTER);
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        buttons.setOpaque(false);
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        RoundButton install = new RoundButton("Install", palette.primaryStart,
+                ThemePalette.contrastText(palette.primaryStart), 10, palette);
+        install.setPreferredSize(new Dimension(92, 30));
+        install.addActionListener(e -> {
+            install.setEnabled(false);
+            status.setForeground(palette.muted);
+            status.setText("Installing\u2026");
+            try {
+                File installed = AppInstaller.installRunningJar(shortcutToggle[0].isSelected());
+                status.setForeground(palette.green);
+                status.setText("Installed to " + installed.getParentFile().getAbsolutePath());
+                if (statusLabel != null) {
+                    statusLabel.setText("Installed helper v" + BuildInfo.version());
+                    statusLabel.setForeground(palette.green);
+                }
+            } catch (Exception error) {
+                status.setForeground(palette.red);
+                String message = HelperOutput.cleanMessage(error.getMessage());
+                status.setText(message == null ? "Could not install app" : message);
+            } finally {
+                install.setEnabled(true);
+            }
+        });
+        buttons.add(install);
+        RoundButton close = new RoundButton("Close", palette.row, palette.text, 10, palette);
+        close.setPreferredSize(new Dimension(84, 30));
+        close.addActionListener(e -> dialog.dispose());
+        buttons.add(close);
+        card.add(buttons, BorderLayout.SOUTH);
+        root.add(card, BorderLayout.CENTER);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
+    }
+
+    private void showUpdateDialog() {
+        JDialog dialog = new JDialog(frame, "Check for updates", true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setResizable(false);
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(palette.bgTop);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        RoundedPanel card = new RoundedPanel(palette.cardTop, palette.cardBottom,
+                palette.border, 16, true);
+        card.setLayout(new BorderLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        JPanel body = new JPanel();
+        body.setOpaque(false);
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        JLabel title = new JLabel("Check for updates");
+        title.setForeground(palette.text);
+        title.setFont(font(Font.BOLD, 17));
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel current = new JLabel("Installed version: v" + BuildInfo.version());
+        current.setForeground(palette.muted);
+        current.setFont(font(Font.PLAIN, 11));
+        current.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel status = new JLabel("Checking GitHub releases\u2026");
+        status.setForeground(palette.accentText);
+        status.setFont(font(Font.PLAIN, 12));
+        status.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel detail = new JLabel(" ");
+        detail.setForeground(palette.muted);
+        detail.setFont(font(Font.PLAIN, 11));
+        detail.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(title);
+        body.add(Box.createVerticalStrut(4));
+        body.add(current);
+        body.add(Box.createVerticalStrut(10));
+        body.add(status);
+        body.add(Box.createVerticalStrut(5));
+        body.add(detail);
+        card.add(body, BorderLayout.CENTER);
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        buttons.setOpaque(false);
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        final UpdateChecker.Release[] found = new UpdateChecker.Release[1];
+        final boolean[] busy = {false};
+        RoundButton install = new RoundButton("Install update", palette.primaryStart,
+                ThemePalette.contrastText(palette.primaryStart), 10, palette);
+        install.setPreferredSize(new Dimension(118, 30));
+        install.setEnabled(false);
+        RoundButton page = new RoundButton("Open release page", palette.row,
+                palette.text, 10, palette);
+        page.setPreferredSize(new Dimension(132, 30));
+        page.setEnabled(false);
+        page.addActionListener(e -> {
+            UpdateChecker.Release release = found[0];
+            if (release == null || release.htmlUrl.isEmpty()) {
+                return;
+            }
+            try {
+                if (Desktop.isDesktopSupported()) {
+                    Desktop.getDesktop().browse(new java.net.URI(release.htmlUrl));
+                }
+            } catch (Exception error) {
+                HelperFiles.log("Could not open release page", error);
+            }
+        });
+        install.addActionListener(e -> {
+            UpdateChecker.Release release = found[0];
+            if (release == null || busy[0]) {
+                return;
+            }
+            busy[0] = true;
+            install.setEnabled(false);
+            status.setForeground(palette.accentText);
+            status.setText("Downloading update v" + release.version + "\u2026");
+            detail.setText("Verifying SHA-256 before installing");
+            new Thread(() -> {
+                try {
+                    UpdateChecker checker = new UpdateChecker();
+                    File tempDir = new File(HelperPaths.dataDir(), "updates");
+                    File jar = checker.downloadAndVerify(release, tempDir,
+                            (done, total) -> SwingUtilities.invokeLater(() -> {
+                                if (total > 0) {
+                                    int percent = (int) Math.min(100,
+                                            Math.round(done * 100.0 / total));
+                                    status.setText("Downloading update v"
+                                            + release.version + " (" + percent + "%)");
+                                }
+                            }));
+                    File installed = AppInstaller.installJar(jar, release.version,
+                            true, false);
+                    HelperFiles.log("Update installed: v" + release.version
+                            + " jar=" + installed.getAbsolutePath());
+                    SwingUtilities.invokeLater(() -> {
+                        status.setForeground(palette.green);
+                        status.setText("Installed update v" + release.version
+                                + ". Restart the helper to use it.");
+                        detail.setText("Installed copy: "
+                                + installed.getParentFile().getAbsolutePath());
+                        if (statusLabel != null) {
+                            statusLabel.setText("Update v" + release.version
+                                    + " installed; restart the helper");
+                            statusLabel.setForeground(palette.green);
+                        }
+                        busy[0] = false;
+                    });
+                } catch (Exception error) {
+                    HelperFiles.log("Update download/install failed", error);
+                    SwingUtilities.invokeLater(() -> {
+                        status.setForeground(palette.red);
+                        String message = HelperOutput.cleanMessage(error.getMessage());
+                        status.setText(message == null
+                                ? "Update failed" : message);
+                        detail.setText(" ");
+                        busy[0] = false;
+                        install.setEnabled(true);
+                    });
+                }
+            }, "morphe-helper-update").start();
+        });
+        buttons.add(page);
+        buttons.add(install);
+        RoundButton close = new RoundButton("Close", palette.row, palette.text, 10, palette);
+        close.setPreferredSize(new Dimension(84, 30));
+        close.addActionListener(e -> dialog.dispose());
+        buttons.add(close);
+        card.add(buttons, BorderLayout.SOUTH);
+        root.add(card, BorderLayout.CENTER);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        new Thread(() -> {
+            try {
+                UpdateChecker checker = new UpdateChecker();
+                UpdateChecker.Release release = checker.checkLatest();
+                SwingUtilities.invokeLater(() -> {
+                    if (!dialog.isDisplayable()) {
+                        return;
+                    }
+                    if (release == null) {
+                        status.setForeground(palette.muted);
+                        status.setText("No published releases found yet.");
+                        return;
+                    }
+                    found[0] = release;
+                    page.setEnabled(!release.htmlUrl.isEmpty());
+                    if (UpdateChecker.compareVersions(release.version,
+                            BuildInfo.version()) > 0) {
+                        status.setForeground(palette.accentText);
+                        status.setText("Update available: v" + release.version);
+                        detail.setText("You have v" + BuildInfo.version()
+                                + ". The jar is verified against SHA256SUMS.txt.");
+                        install.setEnabled(true);
+                    } else {
+                        status.setForeground(palette.green);
+                        status.setText("You are up to date (v" + BuildInfo.version() + ").");
+                        detail.setText("Latest release: " + release.tag);
+                    }
+                });
+            } catch (Exception error) {
+                HelperFiles.log("Update check failed", error);
+                SwingUtilities.invokeLater(() -> {
+                    status.setForeground(palette.red);
+                    String message = HelperOutput.cleanMessage(error.getMessage());
+                    status.setText(message == null
+                            ? "Could not check for updates" : message);
+                });
+            }
+        }, "morphe-helper-update-check").start();
+        dialog.setVisible(true);
+    }
+
+    private static String escapeHtml(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private void showShortcutConfirmation() {
         String body = "This will place a clickable shortcut named "
                 + "\"Morphe Download Helper\" on your Desktop so you can open the "
@@ -625,12 +910,18 @@ final class SettingsWindow {
         menu.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(palette.border),
                 BorderFactory.createEmptyBorder(4, 0, 4, 0)));
+        ThemedMenuItem general = new ThemedMenuItem("General settings\u2026", palette);
+        general.addActionListener(e -> showGeneralSettingsDialog());
         ThemedMenuItem appearance = new ThemedMenuItem("Appearance\u2026", palette);
         appearance.addActionListener(e -> showAppearanceDialog());
         ThemedMenuItem status = new ThemedMenuItem("Source status\u2026", palette);
         status.addActionListener(e -> showSourceStatusDialog());
         ThemedMenuItem log = new ThemedMenuItem("View log\u2026", palette);
         log.addActionListener(e -> showLogDialog());
+        ThemedMenuItem updates = new ThemedMenuItem("Check for updates\u2026", palette);
+        updates.addActionListener(e -> showUpdateDialog());
+        ThemedMenuItem installer = new ThemedMenuItem("Install app\u2026", palette);
+        installer.addActionListener(e -> showInstallerDialog());
         ThemedMenuItem backup = new ThemedMenuItem("Back up settings\u2026", palette);
         backup.addActionListener(e -> backupSettings());
         ThemedMenuItem restore = new ThemedMenuItem("Import settings\u2026", palette);
@@ -641,9 +932,13 @@ final class SettingsWindow {
         shortcut.addActionListener(e -> showShortcutConfirmation());
         ThemedMenuItem folder = new ThemedMenuItem("Open data folder", palette);
         folder.addActionListener(e -> openDataFolder());
+        menu.add(general);
         menu.add(appearance);
         menu.add(status);
         menu.add(log);
+        menu.add(new ThemedSeparator(palette));
+        menu.add(updates);
+        menu.add(installer);
         menu.add(new ThemedSeparator(palette));
         menu.add(backup);
         menu.add(restore);

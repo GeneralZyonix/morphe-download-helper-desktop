@@ -129,8 +129,9 @@ Limitations in this milestone:
   need a manual press-and-hold check or fail on layout changes.
 - GitHub automatic search requires a version and is subject to GitHub API rate
   limits.
-- No auto-updater or installer yet; the SIGTERM cancel path exits cleanly via
-  Morphe stopping the helper process.
+- Updating installs a new side-by-side jar; restart the helper to use it. The
+  SIGTERM/cancel path exits cleanly and Morphe stops the helper and browser
+  descendants.
 
 ## Build
 

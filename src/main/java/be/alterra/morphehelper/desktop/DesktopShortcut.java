@@ -31,9 +31,21 @@ final class DesktopShortcut {
         return new File(home, "Desktop");
     }
 
+    static final String WINDOWS_LAUNCHER = "Start-Morphe-Download-Helper.bat";
+    static final String MAC_LAUNCHER = "Start-Morphe-Download-Helper.command";
+    static final String LINUX_LAUNCHER = "start-morphe-download-helper.sh";
+
     static File create() throws IOException {
         File jar = Registration.runningJar();
         if (jar == null) {
+            throw new IOException("Run the packaged helper jar to create a desktop shortcut.");
+        }
+        return createForJar(jar);
+    }
+
+    /** Creates a desktop shortcut for the supplied packaged helper jar. */
+    static File createForJar(File jar) throws IOException {
+        if (jar == null || !jar.isFile()) {
             throw new IOException("Run the packaged helper jar to create a desktop shortcut.");
         }
         File desktop = desktopDirectory();
@@ -65,11 +77,21 @@ final class DesktopShortcut {
                     new File(HelperPaths.dataDir(), "icon.png"));
         }
         File link = new File(desktop, "Morphe Download Helper.lnk");
+        File launcher = new File(jar.getParentFile(), WINDOWS_LAUNCHER);
+        String targetPath;
+        String arguments;
+        if (launcher.isFile()) {
+            targetPath = launcher.getAbsolutePath();
+            arguments = "";
+        } else {
+            targetPath = target;
+            arguments = "-jar \"" + jar.getAbsolutePath() + "\"";
+        }
         String script = "$ErrorActionPreference='Stop';"
                 + "$ws=New-Object -ComObject WScript.Shell;"
                 + "$sc=$ws.CreateShortcut(" + psQuote(link.getAbsolutePath()) + ");"
-                + "$sc.TargetPath=" + psQuote(target) + ";"
-                + "$sc.Arguments=" + psQuote("-jar \"" + jar.getAbsolutePath() + "\"") + ";"
+                + "$sc.TargetPath=" + psQuote(targetPath) + ";"
+                + "$sc.Arguments=" + psQuote(arguments) + ";"
                 + "$sc.WorkingDirectory=" + psQuote(
                 jar.getParentFile().getAbsolutePath()) + ";"
                 + (icon != null
@@ -112,8 +134,15 @@ final class DesktopShortcut {
         File java = new File(javaHome, "bin/java");
         String javaCommand = java.isFile() ? shellQuote(java.getAbsolutePath()) : "java";
         File script = new File(desktop, "Morphe Download Helper.command");
-        String content = "#!/bin/sh\nexec " + javaCommand + " -jar "
-                + shellQuote(jar.getAbsolutePath()) + " \"$@\"\n";
+        File launcher = new File(jar.getParentFile(), MAC_LAUNCHER);
+        String content;
+        if (launcher.isFile()) {
+            content = "#!/bin/sh\nexec " + shellQuote(launcher.getAbsolutePath())
+                    + " \"$@\"\n";
+        } else {
+            content = "#!/bin/sh\nexec " + javaCommand + " -jar "
+                    + shellQuote(jar.getAbsolutePath()) + " \"$@\"\n";
+        }
         Files.write(script.toPath(), content.getBytes(StandardCharsets.UTF_8));
         makeExecutable(script);
         HelperFiles.log("Created desktop shortcut " + script.getAbsolutePath());
@@ -127,13 +156,17 @@ final class DesktopShortcut {
         File javaHome = new File(System.getProperty("java.home", ""));
         File java = new File(javaHome, "bin/java");
         String javaCommand = java.isFile() ? java.getAbsolutePath() : "java";
+        File launcher = new File(jar.getParentFile(), LINUX_LAUNCHER);
+        String exec = launcher.isFile()
+                ? desktopQuote(launcher.getAbsolutePath())
+                : desktopQuote(javaCommand) + " -jar "
+                + desktopQuote(jar.getAbsolutePath());
         String content = "[Desktop Entry]\n"
                 + "Type=Application\n"
                 + "Version=1.0\n"
                 + "Name=Morphe Download Helper\n"
                 + "Comment=Download original APKs for Morphe Desktop\n"
-                + "Exec=" + desktopQuote(javaCommand) + " -jar "
-                + desktopQuote(jar.getAbsolutePath()) + "\n"
+                + "Exec=" + exec + "\n"
                 + (icon != null ? "Icon=" + icon.getAbsolutePath() + "\n" : "")
                 + "Terminal=false\n"
                 + "Categories=Utility;\n";
