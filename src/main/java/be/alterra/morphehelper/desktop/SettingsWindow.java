@@ -632,9 +632,9 @@ final class SettingsWindow {
         });
         buttons.add(registerButton);
 
-        RoundButton more = new RoundButton("More...", palette.row,
+        RoundButton more = new RoundButton("Extra settings", palette.row,
                 palette.text, 10, palette);
-        more.setPreferredSize(new Dimension(74, 30));
+        more.setPreferredSize(new Dimension(116, 30));
         more.setToolTipText("Appearance, desktop shortcut, and data folder");
         more.addActionListener(e -> showMoreMenu(more));
         buttons.add(more);

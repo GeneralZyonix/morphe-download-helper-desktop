@@ -70,7 +70,7 @@ only the green Register helper button is enabled**; clicking it writes the
 helper's registration JSON so Morphe Desktop can find it. Settings are stored
 in `settings.json` under the helper's per-user data folder:
 
-- **More… → Appearance…** — opens a separate themed Appearance dialog with
+- **Extra settings → Appearance…** — opens a separate themed Appearance dialog with
   mode (Dark, AMOLED, Light, System), all accent presets from the Android
   helper (Original, Aurora, Mint, Forest, Gold, Sunset, Rose, Berry, Ice,
   Ocean, Mono, Material You), a custom base colour scheme (`#RRGGBB`), and the
@@ -85,12 +85,12 @@ in `settings.json` under the helper's per-user data folder:
   Cloudflare challenges.
 - **Local cache** — validated APKs are cached by exact package/version/build/
   ABI request and revalidated before reuse. Clear it from the settings window.
-- **More… → Create desktop shortcut…** — asks for confirmation first, then
+- **Extra settings → Create desktop shortcut…** — asks for confirmation first, then
   creates a clickable launcher on the current user's Desktop (`.lnk` on
   Windows, `.command` on macOS, `.desktop` entry on Linux). It is available
-  once the helper is registered. **More…** also contains **Open data folder**.
+  once the helper is registered. **Extra settings** also contains **Open data folder**.
   The main action bar only keeps **Save settings**, **Register helper**, and
-  **More…**.
+  **Extra settings**.
 
 Limitations in this milestone:
 
