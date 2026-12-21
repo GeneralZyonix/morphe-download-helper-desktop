@@ -86,7 +86,9 @@ in `settings.json` under the helper's per-user data folder:
 - **Extra settings  General settings.** is also available from the main action
   bar; it contains the VirusTotal opt-in and localization options.
 - **General settings** (main action bar) - opens app-wide options, including
-  the opt-in **VirusTotal checks** setting. VirusTotal is off by default; when
+  **Language** (System, English, Nederlands, Deutsch, Français, Español;
+  System follows the OS language) and the opt-in **VirusTotal checks**
+  setting. VirusTotal is off by default; when
   enabled with a free API key, the helper looks up the delivered file's
   SHA-256 hash after download and logs the result. Only the hash is sent unless
   **Upload unknown files for scanning** is also enabled (public API limit

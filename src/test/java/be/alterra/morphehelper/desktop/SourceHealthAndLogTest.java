@@ -17,6 +17,7 @@ public class SourceHealthAndLogTest {
 
     @Before
     public void setUp() throws Exception {
+        Messages.configure("en");
         oldDataDir = System.getProperty("morphe.helper.dataDir");
         File temp = Files.createTempDirectory("morphe-health-").toFile();
         temp.deleteOnExit();

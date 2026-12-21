@@ -129,24 +129,29 @@ final class SourceHealth {
 
     static String summary(Entry entry) {
         if (entry == null || entry.attempts == 0) {
-            return "Not used yet";
+            return Messages.t("source.status.notUsed");
         }
         StringBuilder text = new StringBuilder();
-        text.append(entry.attempts).append(" attempt")
-                .append(entry.attempts == 1 ? "" : "s")
-                .append("  ·  ").append(entry.successes).append(" ok");
+        text.append(Messages.t(entry.attempts == 1
+                        ? "source.status.attempts" : "source.status.attemptsMany",
+                entry.attempts))
+                .append("  ·  ")
+                .append(Messages.t("source.status.ok", entry.successes));
         if (entry.failures > 0) {
-            text.append("  ·  ").append(entry.failures).append(" failed");
+            text.append("  ·  ")
+                    .append(Messages.t("source.status.failed", entry.failures));
         }
         if (entry.lastDurationMs > 0) {
-            text.append("  ·  last ").append(entry.lastDurationMs).append(" ms");
+            text.append("  ·  ")
+                    .append(Messages.t("source.status.last", entry.lastDurationMs));
         }
         long last = Math.max(entry.lastSuccessAt, entry.lastFailureAt);
         if (last > 0) {
             text.append("  ·  ").append(formatTime(last));
         }
         if (entry.lastError != null && !entry.lastError.isEmpty()) {
-            text.append("\nLast error: ").append(entry.lastError);
+            text.append("\n")
+                    .append(Messages.t("source.status.lastError", entry.lastError));
         }
         return text.toString();
     }

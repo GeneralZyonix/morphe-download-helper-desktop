@@ -239,19 +239,19 @@ final class HelperSettings {
     static String displayName(String key) {
         switch (key) {
             case SOURCE_MORPHE:
-                return "Morphe link & resolver";
+                return Messages.t("source.morphe.name");
             case SOURCE_APKMIRROR:
-                return "APKMirror";
+                return Messages.t("source.apkmirror.name");
             case SOURCE_APKPURE:
-                return "APKPure";
+                return Messages.t("source.apkpure.name");
             case SOURCE_APKCUBE:
-                return "APKCube";
+                return Messages.t("source.apkcube.name");
             case SOURCE_UPTODOWN:
-                return "Uptodown";
+                return Messages.t("source.uptodown.name");
             case SOURCE_FDROID:
-                return "F-Droid";
+                return Messages.t("source.fdroid.name");
             case SOURCE_GITHUB:
-                return "GitHub releases";
+                return Messages.t("source.github.name");
             default:
                 return key;
         }
@@ -260,19 +260,19 @@ final class HelperSettings {
     static String description(String key) {
         switch (key) {
             case SOURCE_MORPHE:
-                return "Exact link supplied by Morphe plus its public resolver";
+                return Messages.t("source.morphe.desc");
             case SOURCE_APKMIRROR:
-                return "Exact release page; uses browser verification if challenged";
+                return Messages.t("source.apkmirror.desc");
             case SOURCE_APKPURE:
-                return "Direct APK/XAPK endpoint and mobile version API";
+                return Messages.t("source.apkpure.desc");
             case SOURCE_APKCUBE:
-                return "APKCube catalogue (experimental browser flow)";
+                return Messages.t("source.apkcube.desc");
             case SOURCE_UPTODOWN:
-                return "Mobile API with exact file IDs and SHA-256";
+                return Messages.t("source.uptodown.desc");
             case SOURCE_FDROID:
-                return "F-Droid package repository";
+                return Messages.t("source.fdroid.desc");
             case SOURCE_GITHUB:
-                return "GitHub release assets matched by package/version";
+                return Messages.t("source.github.desc");
             default:
                 return "";
         }

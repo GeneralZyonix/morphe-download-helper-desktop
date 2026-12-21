@@ -251,55 +251,55 @@ final class ThemePalette {
     static String modeLabel(String mode) {
         switch (normalizeMode(mode)) {
             case MODE_AMOLED:
-                return "AMOLED";
+                return Messages.t("mode.amoled");
             case MODE_LIGHT:
-                return "Light";
+                return Messages.t("mode.light");
             case MODE_SYSTEM:
-                return "System";
+                return Messages.t("mode.system");
             case MODE_DARK:
             default:
-                return "Dark";
+                return Messages.t("mode.dark");
         }
     }
 
     static String accentLabel(String accent) {
         switch (accent == null ? "" : accent) {
             case ACCENT_AURORA:
-                return "Aurora";
+                return Messages.t("accent.aurora");
             case ACCENT_MINT:
-                return "Mint";
+                return Messages.t("accent.mint");
             case ACCENT_FOREST:
-                return "Forest";
+                return Messages.t("accent.forest");
             case ACCENT_GOLD:
-                return "Gold";
+                return Messages.t("accent.gold");
             case ACCENT_SUNSET:
-                return "Sunset";
+                return Messages.t("accent.sunset");
             case ACCENT_ROSE:
-                return "Rose";
+                return Messages.t("accent.rose");
             case ACCENT_BERRY:
-                return "Berry";
+                return Messages.t("accent.berry");
             case ACCENT_ICE:
-                return "Ice";
+                return Messages.t("accent.ice");
             case ACCENT_OCEAN:
-                return "Ocean";
+                return Messages.t("accent.ocean");
             case ACCENT_MONO:
-                return "Mono";
+                return Messages.t("accent.mono");
             case ACCENT_MATERIAL:
-                return "Material You";
+                return Messages.t("accent.material");
             case ACCENT_SCHEME:
-                return "Custom scheme";
+                return Messages.t("accent.scheme");
             case ACCENT_MORPHE:
             default:
-                return "Original";
+                return Messages.t("accent.original");
         }
     }
 
     static String accentChipLabel(String accent) {
         if (ACCENT_MATERIAL.equals(accent)) {
-            return "Material";
+            return Messages.t("accent.materialChip");
         }
         if (ACCENT_SCHEME.equals(accent)) {
-            return "Scheme";
+            return Messages.t("accent.schemeChip");
         }
         return accentLabel(accent);
     }
