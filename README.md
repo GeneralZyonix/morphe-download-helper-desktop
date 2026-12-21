@@ -1,0 +1,124 @@
+# Morphe Download Helper Desktop
+
+**Morphe Download Helper Desktop** is the cross-platform desktop companion to
+[Morphe Download Helper](https://github.com/GeneralZyonix/morphe-download-helper).
+It finds the original APK Morphe Desktop needs, verifies that it matches the
+requested package/version/build, and hands the file back through Morphe
+Desktop's external download-helper protocol.
+
+> **Unofficial:** this project is not affiliated with, endorsed by, or maintained
+> by the Morphe project. Morphe ships no helper of its own and does not endorse
+> any helper.
+
+> **Status: early preview (0.1.0).** Requires a Morphe Desktop build with
+> download-helper support (upstream PR
+> [#507](https://github.com/MorpheApp/morphe-desktop/pull/507)).
+
+## Relationship to the Android helper
+
+The desktop helper keeps the same contract and validation rules as the Android
+app:
+
+- same request fields as Morphe Manager, including package, app name, version
+  name, version codes, device build code, compatible versions, ABIs, form
+  factor, and split-archive permission;
+- the exact same package/version/build checks before hand-off;
+- the same "downloader, not patcher" rule: it never installs, modifies, or
+  uploads an app;
+- APK, XAPK, APKS, and APKM support when the request allows split archives;
+- the same source order ideas (Morphe link/resolver, APKMirror, APKPure,
+  Uptodown, F-Droid).
+
+It is **not** a port of the Android app's UI or Android-only plumbing. Morphe
+Desktop starts a helper jar with a `request.json` file, writes progress/result
+JSON back to a request folder, and expects one validated file in an output
+folder. There are no Android Activities, Intents, WebViews, or
+SharedPreferences here. The helper is a self-contained Java 17 jar built with
+Gradle and uses OkHttp, org.json, and apk-parser.
+
+## Supported sources (0.1.0)
+
+| Source | Status |
+| --- | --- |
+| Morphe link (`webSearchUrl` and resolver redirects) | Supported |
+| Morphe public resolver API (`api.morphe.software`) | Supported |
+| F-Droid package API | Supported |
+| APKPure direct endpoint + mobile version API | Supported |
+| Uptodown mobile API | Supported (API only, no Turnstile web fallback) |
+| APKMirror HTML resolver | Supported when the site answers plain HTTP |
+| APKCube / GitHub release search | Not yet |
+
+Limitations in this first milestone:
+
+- Headless HTTP only. Sites that require a Cloudflare/Turnstile browser
+  challenge (sometimes APKMirror, APKPure, Uptodown) fall through to the next
+  source instead of opening a verification window.
+- Single-stream downloads (no multi-connection downloader yet).
+- No settings UI or source-order editor yet; the source order is built in.
+- No local cache yet.
+
+## Build
+
+Requires JDK 17 or 21 (the included Gradle 8.9 wrapper is tested with JDK 21).
+
+```bash
+./gradlew test
+./gradlew fatJar
+```
+
+The runnable jar is written to:
+
+```text
+build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
+```
+
+## Register with Morphe Desktop
+
+Run the jar once with no arguments:
+
+```bash
+java -jar build/libs/MorpheDownloadHelperDesktop-v0.1.0.jar
+```
+
+It writes `be.alterra.morphehelper.desktop.json` to Morphe's per-user helper
+folder:
+
+- Windows: `%APPDATA%\Morphe\download-helpers\`
+- macOS: `~/Library/Application Support/Morphe/download-helpers/`
+- Linux: `$XDG_CONFIG_HOME/morphe/download-helpers/` (or
+  `~/.config/morphe/download-helpers/`)
+
+Then open Morphe Desktop → **Settings → System → APK download helpers**, click
+**Rescan** if needed, and **Trust** the helper. You can also use **Add helper…**
+and pick the jar; Morphe runs it with `--morphe-describe`.
+
+## How Morphe runs the helper
+
+Morphe creates a request folder containing `request.json` and an empty
+`output/` folder, then runs:
+
+```text
+java -jar MorpheDownloadHelperDesktop-v0.1.0.jar --morphe-request <request.json>
+```
+
+The helper writes `progress.json` next to `request.json` while working and
+puts exactly one validated `.apk`, `.apkm`, `.apks`, or `.xapk` file into the
+request's `output/` folder. Exit codes: `0` = file delivered, `1` = failure,
+`2` = cancelled (not currently used; Morphe cancels by stopping the process).
+
+Optional `result.json` carries the failure message shown by Morphe and the
+host name of the source that supplied the file.
+
+## Tests
+
+```bash
+./gradlew test
+```
+
+The unit tests cover request parsing, registration/`--morphe-describe` JSON,
+APK/XAPK validation with a tiny fixture built by `aapt2`, and atomic
+progress/result writes.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

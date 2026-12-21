@@ -1,0 +1,316 @@
+package be.alterra.morphehelper.desktop;
+
+import okhttp3.Cookie;
+import okhttp3.CookieJar;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+/** Shared headless HTTP client for desktop helper metadata and downloads. */
+final class Http {
+
+    static final String USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    static final String MORPHE_USER_AGENT = "Morphe-Manager/1.0";
+
+    interface ProgressListener {
+        void onProgress(long downloadedBytes, long totalBytes);
+    }
+
+    static final class StatusException extends IOException {
+        final int code;
+
+        StatusException(int code, String url) {
+            super("HTTP " + code + " for " + url);
+            this.code = code;
+        }
+    }
+
+    private final CookieJar cookieJar;
+    private final OkHttpClient client;
+    private final OkHttpClient downloadClient;
+    private final OkHttpClient redirectClient;
+    private final OkHttpClient apiClient;
+
+    Http() {
+        cookieJar = new CookieJar() {
+            private final Map<String, List<Cookie>> store = new ConcurrentHashMap<>();
+
+            @Override
+            public List<Cookie> loadForRequest(HttpUrl url) {
+                List<Cookie> cookies = store.get(url.host());
+                return cookies == null ? Collections.emptyList() : new ArrayList<>(cookies);
+            }
+
+            @Override
+            public void saveFromResponse(HttpUrl url, List<Cookie> cookies) {
+                store.put(url.host(), new ArrayList<>(cookies));
+            }
+        };
+        client = baseBuilder()
+                .connectTimeout(12, TimeUnit.SECONDS)
+                .readTimeout(25, TimeUnit.SECONDS)
+                .callTimeout(45, TimeUnit.SECONDS)
+                .build();
+        downloadClient = baseBuilder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build();
+        redirectClient = baseBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build();
+        apiClient = baseBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .callTimeout(4, TimeUnit.SECONDS)
+                .build();
+    }
+
+    private OkHttpClient.Builder baseBuilder() {
+        return new OkHttpClient.Builder()
+                .cookieJar(cookieJar)
+                .followRedirects(true)
+                .followSslRedirects(true);
+    }
+
+    String getText(String url, String referer) throws IOException {
+        return getText(url, referer, null);
+    }
+
+    String getText(String url, String referer, Map<String, String> extraHeaders)
+            throws IOException {
+        Request.Builder builder = new Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept",
+                        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "en-US,en;q=0.9");
+        if (referer != null && !referer.isEmpty()) {
+            builder.header("Referer", referer);
+        }
+        if (extraHeaders != null) {
+            for (Map.Entry<String, String> entry : extraHeaders.entrySet()) {
+                builder.header(entry.getKey(), entry.getValue());
+            }
+        }
+        HelperFiles.log("GET " + url);
+        try (Response response = client.newCall(builder.build()).execute()) {
+            if (!response.isSuccessful()) {
+                throw new StatusException(response.code(), url);
+            }
+            ResponseBody body = response.body();
+            String text = body == null ? "" : body.string();
+            HelperFiles.log("GET " + url + " -> HTTP " + response.code()
+                    + " (" + text.length() + " chars)");
+            return text;
+        }
+    }
+
+    /** Follows redirects with GET and returns the final URL. */
+    String finalUrl(String url) throws IOException {
+        Request request = new Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept",
+                        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .get()
+                .build();
+        try (Response response = client.newCall(request).execute()) {
+            if (!response.isSuccessful()) {
+                throw new StatusException(response.code(), url);
+            }
+            return response.request().url().toString();
+        }
+    }
+
+    /**
+     * Resolves Morphe's public resolver API without automatic redirects until
+     * it leaves api.morphe.software. Mirrors the Android app.
+     */
+    String resolveMorpheApiRedirect(String url) throws IOException {
+        String current = url;
+        for (int i = 0; i < 6; i++) {
+            Request request = new Request.Builder()
+                    .url(current)
+                    .header("User-Agent", MORPHE_USER_AGENT)
+                    .head()
+                    .build();
+            try (Response response = apiClient.newCall(request).execute()) {
+                String location = response.header("Location");
+                HelperFiles.log("Morphe resolver " + current + " -> HTTP "
+                        + response.code() + " location=" + location);
+                if (location == null || location.isEmpty()) {
+                    return isHost(hostOf(current), "api.morphe.software") ? null : current;
+                }
+                current = new URL(new URL(current), location).toString();
+                if (!isHost(hostOf(current), "api.morphe.software")) {
+                    return current;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Downloads into a .part file with resume support and progress callbacks. */
+    long download(File part, String url, String referer, ProgressListener listener)
+            throws IOException {
+        File parent = part.getAbsoluteFile().getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("Could not create download folder " + parent);
+        }
+        IOException last = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            long existing = part.isFile() ? part.length() : 0L;
+            boolean append = existing > 0;
+            Request.Builder builder = new Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "*/*")
+                    .header("Accept-Language", "en-US,en;q=0.9");
+            if (referer != null && !referer.isEmpty()) {
+                builder.header("Referer", referer);
+            }
+            if (append) {
+                builder.header("Range", "bytes=" + existing + "-");
+            }
+            HelperFiles.log("DOWNLOAD " + url + (append ? " (resume at " + existing + ")" : ""));
+            try (Response response = downloadClient.newCall(builder.build()).execute()) {
+                int code = response.code();
+                if (code == 416 && append) {
+                    // Stale or corrupt partial file: start over.
+                    //noinspection ResultOfMethodCallIgnored
+                    part.delete();
+                    throw new IOException("Range not satisfiable; restarting download");
+                }
+                if (!response.isSuccessful()) {
+                    throw new StatusException(code, url);
+                }
+                String contentType = response.header("Content-Type");
+                if (contentType != null
+                        && contentType.toLowerCase(Locale.US).contains("text/html")) {
+                    throw new IOException("Server returned HTML instead of an APK");
+                }
+                ResponseBody body = response.body();
+                if (body == null) {
+                    throw new IOException("Empty response");
+                }
+                boolean resume = append && code == 206;
+                long bodyLength = body.contentLength();
+                long total = bodyLength >= 0 ? (resume ? existing + bodyLength : bodyLength) : -1L;
+                long written = resume ? existing : 0L;
+                if (listener != null) {
+                    listener.onProgress(written, total);
+                }
+                try (InputStream input = body.byteStream();
+                     OutputStream output = new FileOutputStream(part, resume)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, read);
+                        written += read;
+                        if (listener != null) {
+                            listener.onProgress(written, total);
+                        }
+                    }
+                }
+                HelperFiles.log("Downloaded " + url + " -> " + written + " bytes");
+                return written;
+            } catch (IOException error) {
+                last = error;
+                if (error instanceof StatusException) {
+                    int code = ((StatusException) error).code;
+                    if (code >= 400 && code < 500 && code != 408 && code != 429) {
+                        throw error;
+                    }
+                }
+                if (error.getMessage() != null
+                        && error.getMessage().contains("HTML instead of an APK")) {
+                    throw error;
+                }
+                if (attempt < 3) {
+                    HelperFiles.log("Download interrupted (attempt " + attempt + "/3)", error);
+                    try {
+                        Thread.sleep(800L * attempt);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Interrupted", interrupted);
+                    }
+                }
+            }
+        }
+        throw last == null ? new IOException("Download failed") : last;
+    }
+
+    static String hostOf(String url) {
+        try {
+            String host = new URL(url).getHost();
+            return host == null ? "" : host.toLowerCase(Locale.US);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    static boolean isHost(String host, String base) {
+        if (host == null || base == null) {
+            return false;
+        }
+        String lowerHost = host.toLowerCase(Locale.US);
+        String lowerBase = base.toLowerCase(Locale.US);
+        return lowerHost.equals(lowerBase) || lowerHost.endsWith("." + lowerBase);
+    }
+
+    static Map<String, String> headers(String... pairs) {
+        Map<String, String> map = new HashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i + 1]);
+        }
+        return map;
+    }
+
+    static String decodeHtml(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&amp;", "&")
+                .replace("&#038;", "&")
+                .replace("&#39;", "'")
+                .replace("&quot;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&nbsp;", " ");
+    }
+
+    static String firstMatch(String html, String regex) {
+        if (html == null) {
+            return null;
+        }
+        java.util.regex.Matcher matcher =
+                java.util.regex.Pattern.compile(regex,
+                        java.util.regex.Pattern.CASE_INSENSITIVE
+                                | java.util.regex.Pattern.DOTALL).matcher(html);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+}

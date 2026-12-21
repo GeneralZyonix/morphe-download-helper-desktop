@@ -1,0 +1,60 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'be.alterra.morphehelper'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+application {
+    mainClass = 'be.alterra.morphehelper.desktop.Main'
+}
+
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.json:json:20240303'
+    implementation 'net.dongliu:apk-parser:2.6.10'
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.register('fatJar', Jar) {
+    group = 'build'
+    description = 'Builds the self-contained Morphe Desktop download helper jar.'
+    archiveFileName = "MorpheDownloadHelperDesktop-v${project.version}.jar"
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes(
+                'Main-Class': application.mainClass.get(),
+                'Implementation-Title': 'Morphe Download Helper Desktop',
+                'Implementation-Version': project.version
+        )
+    }
+    from sourceSets.main.output
+    dependsOn configurations.runtimeClasspath
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+            'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES',
+            'META-INF/LICENSE*', 'META-INF/NOTICE*', 'module-info.class'
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('fatJar')
+}
