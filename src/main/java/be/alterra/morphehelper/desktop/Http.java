@@ -15,12 +15,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /** Shared headless HTTP client for desktop helper metadata and downloads. */
@@ -44,27 +42,52 @@ final class Http {
         }
     }
 
-    private final CookieJar cookieJar;
+    static final class MemoryCookieJar implements CookieJar {
+        private final List<Cookie> cookies = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public List<Cookie> loadForRequest(HttpUrl url) {
+            long now = System.currentTimeMillis();
+            List<Cookie> result = new ArrayList<>();
+            for (Cookie cookie : cookies) {
+                if (cookie.expiresAt() > now && cookie.matches(url)) {
+                    result.add(cookie);
+                }
+            }
+            return result;
+        }
+
+        @Override
+        public void saveFromResponse(HttpUrl url, List<Cookie> cookies) {
+            importCookies(cookies);
+        }
+
+        void importCookies(List<Cookie> incoming) {
+            if (incoming == null || incoming.isEmpty()) {
+                return;
+            }
+            for (Cookie cookie : incoming) {
+                cookies.removeIf(existing ->
+                        existing.name().equals(cookie.name())
+                                && existing.domain().equals(cookie.domain())
+                                && existing.path().equals(cookie.path()));
+                if (cookie.expiresAt() > System.currentTimeMillis()) {
+                    cookies.add(cookie);
+                }
+            }
+        }
+    }
+
+    private final MemoryCookieJar cookieJar;
     private final OkHttpClient client;
     private final OkHttpClient downloadClient;
     private final OkHttpClient redirectClient;
     private final OkHttpClient apiClient;
+    private String userAgent = USER_AGENT;
+    private BrowserSession browser;
 
     Http() {
-        cookieJar = new CookieJar() {
-            private final Map<String, List<Cookie>> store = new ConcurrentHashMap<>();
-
-            @Override
-            public List<Cookie> loadForRequest(HttpUrl url) {
-                List<Cookie> cookies = store.get(url.host());
-                return cookies == null ? Collections.emptyList() : new ArrayList<>(cookies);
-            }
-
-            @Override
-            public void saveFromResponse(HttpUrl url, List<Cookie> cookies) {
-                store.put(url.host(), new ArrayList<>(cookies));
-            }
-        };
+        cookieJar = new MemoryCookieJar();
         client = baseBuilder()
                 .connectTimeout(12, TimeUnit.SECONDS)
                 .readTimeout(25, TimeUnit.SECONDS)
@@ -94,6 +117,15 @@ final class Http {
                 .followSslRedirects(true);
     }
 
+    /** Enables browser verification for challenge pages and reuses its cookies. */
+    void useBrowser(BrowserSession browser) {
+        this.browser = browser;
+        if (browser != null && browser.userAgent() != null
+                && !browser.userAgent().trim().isEmpty()) {
+            this.userAgent = browser.userAgent();
+        }
+    }
+
     String getText(String url, String referer) throws IOException {
         return getText(url, referer, null);
     }
@@ -102,7 +134,7 @@ final class Http {
             throws IOException {
         Request.Builder builder = new Request.Builder()
                 .url(url)
-                .header("User-Agent", USER_AGENT)
+                .header("User-Agent", userAgent)
                 .header("Accept",
                         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "en-US,en;q=0.9");
@@ -117,21 +149,59 @@ final class Http {
         HelperFiles.log("GET " + url);
         try (Response response = client.newCall(builder.build()).execute()) {
             if (!response.isSuccessful()) {
-                throw new StatusException(response.code(), url);
+                int code = response.code();
+                if (browser != null && isBrowserChallengeStatus(code, url)) {
+                    response.close();
+                    return browserFetch(url);
+                }
+                throw new StatusException(code, url);
             }
             ResponseBody body = response.body();
             String text = body == null ? "" : body.string();
             HelperFiles.log("GET " + url + " -> HTTP " + response.code()
                     + " (" + text.length() + " chars)");
+            if (browser != null && looksLikeChallengeHtml(text)) {
+                return browserFetch(url);
+            }
             return text;
         }
+    }
+
+    private String browserFetch(String url) throws IOException {
+        HelperFiles.log("Using browser verification for " + url);
+        String html = browser.fetchHtml(url);
+        cookieJar.importCookies(browser.cookies());
+        return html;
+    }
+
+    private static boolean isBrowserChallengeStatus(int code, String url) {
+        if (code != 403 && code != 503 && code != 429) {
+            return false;
+        }
+        String host = hostOf(url);
+        return isHost(host, "apkmirror.com")
+                || isHost(host, "apkpure.com")
+                || isHost(host, "uptodown.com")
+                || isHost(host, "apkcube.com");
+    }
+
+    private static boolean looksLikeChallengeHtml(String html) {
+        if (html == null || html.isEmpty()) {
+            return false;
+        }
+        String lower = html.toLowerCase(Locale.US);
+        return lower.contains("/cdn-cgi/challenge-platform")
+                || lower.contains("just a moment")
+                || lower.contains("attention required! | cloudflare")
+                || lower.contains("cf-chl")
+                || lower.contains("checking your browser");
     }
 
     /** Follows redirects with GET and returns the final URL. */
     String finalUrl(String url) throws IOException {
         Request request = new Request.Builder()
                 .url(url)
-                .header("User-Agent", USER_AGENT)
+                .header("User-Agent", userAgent)
                 .header("Accept",
                         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "en-US,en;q=0.9")
@@ -186,7 +256,7 @@ final class Http {
             boolean append = existing > 0;
             Request.Builder builder = new Request.Builder()
                     .url(url)
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", userAgent)
                     .header("Accept", "*/*")
                     .header("Accept-Language", "en-US,en;q=0.9");
             if (referer != null && !referer.isEmpty()) {

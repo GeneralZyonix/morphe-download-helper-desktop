@@ -35,6 +35,8 @@ final class DownloadOrchestrator {
     private final AtomicInteger candidateCounter = new AtomicInteger();
     private final List<String> failures = new ArrayList<>();
     private final Set<String> urlsSeen = new HashSet<>();
+    private final List<String> browserCandidates = new ArrayList<>();
+    private BrowserSession browser;
 
     DownloadOrchestrator(HelperRequest request, HelperOutput output,
                          File requestDir, Http http) {
@@ -48,30 +50,67 @@ final class DownloadOrchestrator {
         if (!stagingDir.isDirectory() && !stagingDir.mkdirs()) {
             throw new IOException("Could not create helper work folder " + stagingDir);
         }
-        Staged staged = trySource("Morphe link", () -> tryMorpheWebSearch());
-        if (staged == null) {
-            staged = trySource("Morphe resolver", () -> tryMorpheResolver());
+        boolean forceBrowser = "1".equals(System.getenv("MORPHE_HELPER_FORCE_BROWSER"));
+        Staged staged = null;
+        if (!forceBrowser) {
+            staged = trySource("Morphe link", () -> tryMorpheWebSearch());
+            if (staged == null) {
+                staged = trySource("Morphe resolver", () -> tryMorpheResolver());
+            }
+            if (staged == null) {
+                staged = trySource("F-Droid",
+                        () -> new FdroidResolver(this, request, http).resolve());
+            }
+            if (staged == null) {
+                staged = trySource("APKPure",
+                        () -> new ApkPureResolver(this, request, http).resolve());
+            }
+            if (staged == null) {
+                staged = trySource("Uptodown",
+                        () -> new UptodownResolver(this, request).resolve());
+            }
+            if (staged == null) {
+                staged = trySource("APKMirror",
+                        () -> new ApkMirrorResolver(this, request, http, output).resolveSearch());
+            }
         }
         if (staged == null) {
-            staged = trySource("F-Droid",
-                    () -> new FdroidResolver(this, request, http).resolve());
-        }
-        if (staged == null) {
-            staged = trySource("APKPure",
-                    () -> new ApkPureResolver(this, request, http).resolve());
-        }
-        if (staged == null) {
-            staged = trySource("Uptodown",
-                    () -> new UptodownResolver(this, request).resolve());
-        }
-        if (staged == null) {
-            staged = trySource("APKMirror",
-                    () -> new ApkMirrorResolver(this, request, http, output).resolveSearch());
+            staged = trySource("Browser verification", () -> tryBrowserFallback());
         }
         if (staged == null) {
             throw new IOException(failureSummary());
         }
         return staged;
+    }
+
+    private Staged tryBrowserFallback() throws IOException {
+        if (BrowserSession.findBrowser() == null) {
+            throw new IOException("No Chrome, Edge, Chromium, or Brave browser found");
+        }
+        output.progress(null, null, "Opening browser verification");
+        browser = new BrowserSession(HelperPaths.browserProfileDir(),
+                message -> output.progress(null, null, message));
+        browser.open();
+        http.useBrowser(browser);
+        urlsSeen.clear();
+        List<String> candidates = new ArrayList<>(browserCandidates);
+        for (String candidate : candidates) {
+            try {
+                Staged staged = handleUrl(candidate, "Browser");
+                if (staged != null) {
+                    return staged;
+                }
+            } catch (Exception error) {
+                HelperFiles.log("Browser link failed", error);
+            }
+        }
+        try {
+            return new ApkMirrorResolver(this, request, http, output).resolveSearch();
+        } catch (Exception error) {
+            throw new IOException("Browser verification could not find the APK: "
+                    + (error.getMessage() == null
+                    ? error.getClass().getSimpleName() : error.getMessage()), error);
+        }
     }
 
     private Staged trySource(String name, Callable<Staged> action) {
@@ -99,6 +138,7 @@ final class DownloadOrchestrator {
         }
         output.progress(null, null, "Checking the Morphe link");
         String target = http.finalUrl(request.webSearchUrl.trim());
+        rememberBrowserCandidate(target);
         return handleUrl(target, "Morphe link");
     }
 
@@ -118,7 +158,21 @@ final class DownloadOrchestrator {
                 && target.equals(request.webSearchUrl.trim())) {
             return null;
         }
+        rememberBrowserCandidate(target);
         return handleUrl(target, "Morphe resolver");
+    }
+
+    private void rememberBrowserCandidate(String url) {
+        if (url == null || url.isEmpty()) {
+            return;
+        }
+        String host = Http.hostOf(url);
+        if (Http.isHost(host, "apkmirror.com") || Http.isHost(host, "apkpure.com")
+                || Http.isHost(host, "uptodown.com") || Http.isHost(host, "apkcube.com")) {
+            if (!browserCandidates.contains(url)) {
+                browserCandidates.add(url);
+            }
+        }
     }
 
     private Staged handleUrl(String rawUrl, String label) throws IOException {
@@ -142,6 +196,7 @@ final class DownloadOrchestrator {
         if (isDirectFileUrl(url, host)) {
             return stageFromUrl(url, null, label);
         }
+        rememberBrowserCandidate(url);
         if (Http.isHost(host, "apkmirror.com")) {
             return new ApkMirrorResolver(this, request, http, output).resolveUrl(url);
         }
@@ -190,9 +245,28 @@ final class DownloadOrchestrator {
         }
         String host = sourceHost(url);
         output.progress(0L, null, "Downloading from " + host);
-        http.download(part, url, referer, (done, total) ->
-                output.progress(done, total > 0 ? total : null,
-                        "Downloading from " + host));
+        try {
+            http.download(part, url, referer, (done, total) ->
+                    output.progress(done, total > 0 ? total : null,
+                            "Downloading from " + host));
+        } catch (IOException downloadError) {
+            if (browser == null || !browser.isOpen()
+                    || !isBrowserProtectedHost(Http.hostOf(url))) {
+                throw downloadError;
+            }
+            HelperFiles.log("HTTP download failed; trying the browser session",
+                    downloadError);
+            output.progress(0L, null, "Downloading from " + host + " (browser)");
+            File browserDir = new File(stagingDir, "browser-download-" + id);
+            File browserFile = browser.download(url, referer, browserDir,
+                    (done, total) -> output.progress(done,
+                            total > 0 ? total : null,
+                            "Downloading from " + host + " (browser)"));
+            //noinspection ResultOfMethodCallIgnored
+            part.delete();
+            Files.move(browserFile.toPath(), part.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+        }
         String type = ArchiveInspector.detect(part);
         if (!ArchiveInspector.isAllowedExtension(type)) {
             //noinspection ResultOfMethodCallIgnored
@@ -215,6 +289,13 @@ final class DownloadOrchestrator {
         }
         HelperFiles.log("Validated " + type + " from " + host);
         return new Staged(typed, type, host);
+    }
+
+    private static boolean isBrowserProtectedHost(String host) {
+        return Http.isHost(host, "apkmirror.com")
+                || Http.isHost(host, "apkpure.com")
+                || Http.isHost(host, "uptodown.com")
+                || Http.isHost(host, "apkcube.com");
     }
 
     String sourceHost(String url) {
@@ -267,6 +348,10 @@ final class DownloadOrchestrator {
     }
 
     void cleanup() {
+        if (browser != null) {
+            browser.close();
+            browser = null;
+        }
         deleteRecursively(stagingDir);
     }
 

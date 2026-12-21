@@ -45,14 +45,22 @@ Gradle and uses OkHttp, org.json, and apk-parser.
 | F-Droid package API | Supported |
 | APKPure direct endpoint + mobile version API | Supported |
 | Uptodown mobile API | Supported (API only, no Turnstile web fallback) |
-| APKMirror HTML resolver | Supported when the site answers plain HTTP |
+| APKMirror HTML resolver | Supported, with browser verification fallback |
 | APKCube / GitHub release search | Not yet |
+
+Cloudflare-protected page requests (notably APKMirror) use a visible Chrome,
+Edge, Chromium, or Brave window when plain HTTP gets a challenge. The helper
+reuses the browser's page HTML and cookies, and downloads through the browser
+session when the CDN rejects a plain HTTP download. The helper's headless
+sources are tried first, so the browser only opens if they all fail. Set
+`MORPHE_HELPER_BROWSER` to override the browser executable path. The dedicated
+browser profile is kept under the helper's per-user data folder so clearance
+can persist between requests.
 
 Limitations in this first milestone:
 
-- Headless HTTP only. Sites that require a Cloudflare/Turnstile browser
-  challenge (sometimes APKMirror, APKPure, Uptodown) fall through to the next
-  source instead of opening a verification window.
+- Sites that require an interactive Cloudflare/Turnstile check open a browser
+  window; the user may need to complete the check there.
 - Single-stream downloads (no multi-connection downloader yet).
 - No settings UI or source-order editor yet; the source order is built in.
 - No local cache yet.
